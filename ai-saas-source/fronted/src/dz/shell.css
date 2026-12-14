@@ -1,0 +1,74 @@
+/* 顶部三色极光：.dz 和 gy.css 的 .gy 同为一级类选择器，而 gy.css 实际比 dz.css 晚进页面（main.tsx 先引 App→Shell→dz.css，
+   再引 gy.css），.gy 的纯色底会盖掉 .dz 的极光。这里用 .dz.gy 两级选择器把极光钉死，不再依赖样式表的先后。 */
+.dz.gy {
+  background:
+    radial-gradient(760px 430px at 16% -90px, var(--color-ext-aurora-peach), transparent 72%),
+    radial-gradient(820px 460px at 50% -110px, var(--color-ext-aurora-lilac), transparent 74%),
+    radial-gradient(720px 420px at 86% -80px, var(--color-ext-aurora-mint), transparent 72%),
+    linear-gradient(to bottom, rgba(251, 251, 252, 0) 0%, var(--design-page) 560px),
+    var(--design-page);
+  background-attachment: fixed;
+}
+/* 设计稿框架落地补充：稿里用 <details>/<a> 做的交互，这里换成可用的按钮和原生下拉，外观保持一致。 */
+.dz.gy-app { grid-template-rows: 56px 1fr; }
+.dz.gy-app::before { display: none; }
+/* 页面整体滚动，顶栏吸顶；顶栏背景沿用页面的固定极光底色，内容滚过时被盖住、看不出接缝 */
+.dz .shell-top { position: sticky; top: 0; z-index: 30; background: inherit; }
+.dz .shell-main { min-width: 0; }
+/* 窄屏：栏目横向滚动，不撑破页面 */
+.dz .st-left { flex: 1; min-width: 0; }
+.dz .tnav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dz .tnav::-webkit-scrollbar { display: none; }
+@media (max-width: 760px) {
+  .dz .shell-top { padding: 0 12px; gap: 10px; }
+  .dz .st-left { gap: 12px; }
+  .dz .brand > span, .dz .client-label, .dz .queue-entry { display: none; }
+  .dz .client-switch { padding: 0 6px; max-width: 120px; }
+  .dz .client-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.dz .shell-top .brand-logo { object-fit: contain; }
+
+/* 客户空间切换：按钮 + 弹层（和头像菜单同一套 .ume-pop / .ume-item） */
+.dz .client-menu { position: relative; }
+.dz .client-switch { position: relative; cursor: pointer; border: 0; background: transparent; min-height: 0; font: inherit; }
+.dz .client-switch .ic { color: var(--design-text-muted); transition: transform 0.15s var(--ease); }
+.dz .client-menu.is-open .client-switch { background: var(--surface-subtle); }
+.dz .client-menu.is-open .client-switch .ic { transform: rotate(180deg); }
+.dz .client-switch:focus-visible { outline: 2px solid var(--design-primary); outline-offset: 2px; }
+.dz .client-pop { left: auto; right: 0; top: 38px; width: 220px; animation: popIn 0.16s var(--ease) both; }
+.dz .client-pop-label { padding: 6px 10px 4px; font-size: var(--fs-meta); color: var(--design-text-muted); }
+.dz .client-pop .ume-item { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; font-size: var(--fs-td); }
+.dz .client-pop .ume-item:hover { background: var(--surface-subtle); }
+.dz .client-pop .ume-item.is-current { color: var(--design-text); font-weight: 500; }
+.dz .client-pop .ume-item.is-current .ic { color: var(--design-primary); margin-left: auto; }
+.dz .client-pop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz .client-pop-sep { height: 1px; margin: 4px 2px; background: var(--border-subtle); }
+
+.dz .ume > .ume-btn {
+  width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  font: inherit; font-size: var(--fs-meta); font-weight: 500;
+  color: var(--ink-strong); background: var(--surface-hover);
+  cursor: pointer;
+  transition: background 0.15s var(--ease);
+}
+.dz .ume > .ume-btn:hover { outline: 1px solid var(--design-border); background: var(--surface-hover); }
+.dz .ume.is-open > .ume-btn { outline: 1px solid var(--design-border); background: var(--design-surface); }
+.dz .ume.is-open .ume-pop { animation: popIn 0.16s var(--ease) both; }
+.dz .ume-pop button.ume-item {
+  width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-td);
+  min-height: 32px; padding: 0 10px; justify-content: flex-start; border-radius: 7px; cursor: pointer;
+}
+.dz .ume-pop button.ume-item:hover { background: var(--surface-subtle); color: var(--design-text); }
+.dz .ume-pop button.ume-item.is-danger:hover { color: var(--warning); }
+/* 列宽不跟着内容撑开（窄屏时顶栏和页面不会把整页撑宽） */
+.dz.gy-app { grid-template-columns: minmax(0, 1fr); }
+/* 窄屏：按稿做的页面收成一栏，左栏藏起来，宽表格在自己的框里横向滚动 */
+@media (max-width: 760px) {
+  .dz .dz-view .body-frame { display: block; }
+  .dz .dz-view .body-frame > aside { display: none; }
+  .dz .dz-view .main, .dz .dz-view .stage, .dz .dz-view .kmain { padding-left: 12px; padding-right: 12px; min-width: 0; }
+  .dz .dz-view table, .dz .dz-view .ref-table, .dz .dz-view .sku-table { display: block; max-width: 100%; overflow-x: auto; }
+  .dz .dz-view .form-grid, .dz .dz-view .flow-grid, .dz .dz-view .media-grid3, .dz .dz-view .mode-switch, .dz .dz-view .modes-grid { grid-template-columns: minmax(0, 1fr); }
+  .dz .dz-view .toolbar, .dz .dz-view .rank-bar, .dz .dz-view .main-head, .dz .dz-view .stage-head, .dz .dz-view .lib-row, .dz .dz-view .pager { flex-wrap: wrap; }
+}

@@ -1,0 +1,699 @@
+/* ==========================================================================
+   光影云 · 极简全链路电商 B 端登录页
+   - 极光浅色基底（#FBFBFC）+ 鼠标缓慢跟随三色极光 + 精密网格 + 左右远景行业线稿视差
+   - 卡片上方 4 节点「选品 · 拆解 · 出片 · 投流」极细光轨标尺 + 光学玻璃切面高光卡
+   - 12 / 14 / 20px 三层字阶 + 显式 .gy-new button.<class> 防悬停变白保护
+   ========================================================================== */
+
+.gy.lg-shell {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #fbfbfc;
+  color: #0f0f24;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gy.lg-shell .num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 跟随鼠标缓慢移动的背景极光与远景行业线稿 ---------- */
+.lg-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.lg-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.lg-blob-peach {
+  width: 680px;
+  height: 520px;
+  top: -12%;
+  left: 16%;
+  background: radial-gradient(circle, rgba(255, 206, 180, 0.56) 0%, rgba(255, 214, 194, 0) 70%);
+}
+
+.lg-blob-lilac {
+  width: 720px;
+  height: 560px;
+  top: -8%;
+  right: 10%;
+  background: radial-gradient(circle, rgba(208, 200, 255, 0.52) 0%, rgba(218, 212, 255, 0) 70%);
+}
+
+.lg-blob-mint {
+  width: 660px;
+  height: 500px;
+  bottom: -14%;
+  left: 34%;
+  background: radial-gradient(circle, rgba(182, 236, 216, 0.48) 0%, rgba(196, 240, 224, 0) 70%);
+}
+
+/* 极淡精密结构网格 */
+.lg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(15, 15, 36, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 15, 36, 0.028) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 74% 68% at 50% 48%, #000 32%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 74% 68% at 50% 48%, #000 32%, transparent 100%);
+}
+
+/* 左右远景行业矢量线稿（建筑蓝图级极克制透明度 + 微视差） */
+.lg-sketch {
+  position: absolute;
+  top: 50%;
+  margin-top: -230px;
+  width: 310px;
+  height: 440px;
+  color: rgba(15, 15, 36, 0.08);
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.lg-sketch-left {
+  left: clamp(20px, 4.5vw, 88px);
+}
+
+.lg-sketch-right {
+  right: clamp(20px, 4.5vw, 88px);
+  width: 330px;
+}
+
+/* ---------- 顶部对称门面栏 ---------- */
+.lg-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 26px 36px;
+}
+
+.lg-top-meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(15, 15, 36, 0.46);
+  white-space: nowrap;
+}
+
+/* ---------- 中央垂直居中堆叠：光轨标尺 + 光学玻璃登录卡 ---------- */
+.lg-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px 36px;
+}
+
+.lg-center-stack {
+  width: 404px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 卡片上方 4 节点全链路极细光轨标尺 */
+.lg-rail {
+  position: relative;
+  padding: 0 6px;
+}
+
+.lg-rail-track {
+  position: relative;
+  height: 1px;
+  background: rgba(15, 15, 36, 0.1);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.lg-rail-sheen {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 184, 148, 0.75) 28%,
+    rgba(165, 156, 255, 0.85) 56%,
+    rgba(54, 178, 133, 0.8) 82%,
+    transparent 100%
+  );
+  animation: lgRailFlow 5.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes lgRailFlow {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.lg-rail-nodes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lg-rail-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.56);
+  user-select: none;
+}
+
+.lg-rail-tick {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 15, 36, 0.34);
+  background: #fbfbfc;
+  flex: none;
+}
+
+.lg-rail-idx {
+  font-size: 11px;
+  color: rgba(15, 15, 36, 0.36);
+}
+
+.lg-rail-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(15, 15, 36, 0.68);
+}
+
+/* 光学玻璃切面纯白登录卡 */
+.lg-card {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 28px 28px 26px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(15, 15, 36, 0.08);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 22px 58px -26px rgba(15, 15, 36, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow: hidden;
+}
+
+/* 卡片顶部 1px 极光折射切面高光线 */
+.lg-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 196, 166, 0.85) 26%,
+    rgba(196, 188, 255, 0.85) 54%,
+    rgba(128, 224, 190, 0.85) 78%,
+    transparent 100%
+  );
+}
+
+/* 顶部登录 / 注册分段切换 */
+.lg-mode-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 15, 36, 0.045);
+  border: 1px solid rgba(15, 15, 36, 0.05);
+}
+
+.gy-new button.lg-mode-tab {
+  height: 32px;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(15, 15, 36, 0.58);
+  font-size: 14px;
+  font-weight: 400;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.gy-new button.lg-mode-tab:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.65);
+  color: #0f0f24;
+}
+
+.gy-new button.lg-mode-tab.is-active,
+.gy-new button.lg-mode-tab.is-active:hover {
+  background: #ffffff;
+  color: #0f0f24;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 15, 36, 0.08);
+}
+
+.lg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lg-body h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: #0f0f24;
+}
+
+/* ---------- 表单 ---------- */
+.lg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lg-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lg-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(15, 15, 36, 0.68);
+}
+
+.lg-field-hint {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.44);
+}
+
+.lg-field-hint.is-ok {
+  color: #218361;
+  font-weight: 500;
+}
+
+.gy-new .lg-field input {
+  height: 42px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 36, 0.13);
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 400;
+  color: #0f0f24;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.gy-new .lg-field input::placeholder {
+  color: rgba(15, 15, 36, 0.34);
+}
+
+.gy-new .lg-field input:hover:not(:focus) {
+  border-color: rgba(15, 15, 36, 0.25);
+}
+
+.gy-new .lg-field input:focus {
+  outline: none;
+}
+
+.gy-new .lg-field:focus-within input:focus {
+  border-color: #0f0f24;
+  box-shadow: 0 0 0 3px rgba(15, 15, 36, 0.07);
+}
+
+.gy-new .lg-field input:-webkit-autofill,
+.gy-new .lg-field input:-webkit-autofill:hover,
+.gy-new .lg-field input:-webkit-autofill:focus {
+  -webkit-box-shadow: inset 0 0 0 1000px #ffffff;
+  -webkit-text-fill-color: #0f0f24;
+  caret-color: #0f0f24;
+  border-color: rgba(15, 15, 36, 0.13);
+  transition: background-color 9999s ease-out;
+}
+
+.gy-new .lg-field input:focus:-webkit-autofill {
+  border-color: #0f0f24;
+  box-shadow:
+    inset 0 0 0 1000px #ffffff,
+    0 0 0 3px rgba(15, 15, 36, 0.07);
+}
+
+/* 6 位短信验证码组合行 */
+.lg-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gy-new .lg-code-row input.lg-code-input {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: 0.08em;
+}
+
+.gy-new .lg-code-row input.lg-code-input::placeholder {
+  letter-spacing: 0;
+}
+
+.gy-new button.lg-code-btn {
+  flex-shrink: 0;
+  height: 42px;
+  min-width: 108px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 36, 0.14);
+  background: #ffffff;
+  color: #0f0f24;
+  font-size: 12px;
+  font-weight: 500;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.gy-new button.lg-code-btn:hover:not(:disabled) {
+  background: rgba(15, 15, 36, 0.03);
+  border-color: #0f0f24;
+  color: #0f0f24;
+}
+
+.gy-new button.lg-code-btn:disabled,
+.gy-new button.lg-code-btn:disabled:hover {
+  background: rgba(15, 15, 36, 0.03);
+  border-color: rgba(15, 15, 36, 0.08);
+  color: rgba(15, 15, 36, 0.42);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.lg-code-tip {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.56);
+}
+
+.lg-code-tip b {
+  color: #218361;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* 密码输入与显隐按钮 */
+.lg-pw {
+  position: relative;
+  display: block;
+}
+
+.gy-new .lg-pw input {
+  padding-right: 44px;
+}
+
+.gy-new button.lg-pw-toggle {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  justify-content: center;
+  background: transparent;
+  color: rgba(15, 15, 36, 0.44);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gy-new button.lg-pw-toggle:hover {
+  background: rgba(15, 15, 36, 0.055);
+  color: #0f0f24;
+}
+
+.lg-aux-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: -2px;
+}
+
+.lg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.68);
+  cursor: pointer;
+  user-select: none;
+}
+
+.lg-check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.lg-check-box {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(15, 15, 36, 0.28);
+  background: #ffffff;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.lg-check input:checked + .lg-check-box {
+  background: #0f0f24;
+  border-color: #0f0f24;
+}
+
+.lg-check input:focus-visible + .lg-check-box {
+  outline: 2px solid #0f0f24;
+  outline-offset: 2px;
+}
+
+.lg-aux-hint {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.44);
+}
+
+.lg-caps {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 167, 23, 0.12);
+  color: #9a5d00;
+  font-size: 12px;
+}
+
+.lg-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(220, 38, 38, 0.08);
+  color: #b42318;
+  font-size: 12px;
+}
+
+/* 唯一深墨主按钮（显式锁定悬停与禁用背景，彻底杜绝发白） */
+.gy-new button.lg-submit {
+  width: 100%;
+  height: 44px;
+  margin-top: 2px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: #0f0f24;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition:
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gy-new button.lg-submit .lg-submit-ic {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gy-new button.lg-submit:hover:not(:disabled) {
+  background: #242442;
+  color: #ffffff;
+  box-shadow: 0 8px 20px -10px rgba(15, 15, 36, 0.45);
+}
+
+.gy-new button.lg-submit:hover:not(:disabled) .lg-submit-ic {
+  transform: translateX(2px);
+}
+
+.gy-new button.lg-submit:active:not(:disabled) {
+  background: #0f0f24;
+  transform: scale(0.99);
+}
+
+.gy-new button.lg-submit:disabled,
+.gy-new button.lg-submit:disabled:hover {
+  background: #0f0f24;
+  color: #ffffff;
+  opacity: 0.48;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.lg-terms {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.4);
+}
+
+/* 注册完成态 */
+.lg-done {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lg-done-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-done-ic {
+  width: 20px;
+  height: 20px;
+  border-radius: 99px;
+  background: #36b285;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.lg-done b {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f0f24;
+}
+
+.lg-done p {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.62);
+}
+
+/* ---------- 底部静默栏 ---------- */
+.lg-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 24px 24px;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.42);
+}
+
+@media (max-width: 1120px) {
+  .lg-sketch {
+    opacity: 0.55;
+  }
+}
+
+@media (max-width: 960px) {
+  .lg-sketch {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .lg-top {
+    padding: 20px 20px 8px;
+  }
+  .lg-top-meta {
+    display: none;
+  }
+  .lg-card {
+    padding: 24px 20px 22px;
+  }
+  .lg-rail-idx {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-blob,
+  .lg-sketch {
+    will-change: auto;
+  }
+  .lg-rail-sheen {
+    animation: none;
+    display: none;
+  }
+  .gy-new button.lg-submit,
+  .gy-new button.lg-submit .lg-submit-ic,
+  .gy-new button.lg-mode-tab,
+  .gy-new button.lg-code-btn {
+    transition: none;
+  }
+}

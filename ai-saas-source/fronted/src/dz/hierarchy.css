@@ -1,0 +1,757 @@
+/* ==========================================================================
+   光影云 · 全站视觉层次与 NN/g 眼动扫描（F 型 / Z 型）统一校准层
+   原则：
+   1. 不脱离极光浅色主色调（#FBFBFC 暖白底 + 顶部极浅桃/紫/薄荷极光 + #0F0F24 深墨主行动色 + #36B285 / #FFA717 语义色）
+   2. 紧凑专业型 3 档核心字号（12px 参数 / 14px 正文与主信息 / 20px 页级标题；单处展示数字/主标语 26–28px）
+   3. 同字号靠字重（400 vs 600）与三层墨色（100% / 68% / 46%）分主次
+   4. 接近律间距：组内紧密（6–8px）、块内结构（12–16px）、跨模块呼吸（24–28px）
+   5. 温和微调：保留熟悉标签形态，适度降低静息描边与彩底噪点，高对比深墨严格留给唯一核心 CTA 与当前选中项
+   ========================================================================== */
+
+/* ==========================================================================
+   0. 全局共享底座 · 顶栏、页头、按钮权重、数字对齐、温和标签基线
+   ========================================================================== */
+
+.dz .num,
+.gy .num,
+.dz table td.num,
+.dz table th.num,
+.dz .kpi-value,
+.dz .cnt,
+.dz .price,
+.gy-tm-kpi b,
+.gy-cpsum b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 顶栏：左锚定清晰，未选中主导航静默退居第二层，激活项深墨胶囊突出 */
+.dz .shell-top .brand {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-l1);
+}
+
+.dz .shell-top .tnav {
+  gap: 2px;
+}
+
+.dz .shell-top .tnav-item {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-l2);
+  padding: 0 13px;
+}
+
+.dz .shell-top .tnav-item.is-active {
+  background: var(--ink-l1);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.dz .shell-top .client-switch {
+  font-size: 14px;
+}
+
+.dz .shell-top .client-label {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* 全局页头：第一横扫统一为 H1（20px 600）+ 静默辅助口径（12px 46%）+ 右侧唯一主 CTA */
+.dz .dz-view .page-head h1,
+.dz .dz-view .stage-title,
+.dz .dz-view .main-head h1,
+.gy-new .gy-ph h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--ink-l1);
+  text-wrap: balance;
+}
+
+.dz .dz-view .head-sub,
+.dz .dz-view .page-head .cnt,
+.dz .dz-view .page-title .cnt,
+.dz .dz-view .stage-title .cnt,
+.gy-new .gy-ph-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-l3);
+}
+
+/* 60-30-10 按钮权重收敛：深墨实心仅用于唯一主行动，线框按钮静息时低噪 */
+.dz .dz-view .btn-dark,
+.dz .dz-view .btn-primary,
+.dz .dz-view .side-action.is-primary {
+  background: var(--ink-l1);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  border-color: var(--ink-l1);
+}
+
+.dz .dz-view .btn-outline {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-l2);
+  border-color: rgba(15, 15, 36, 0.11);
+  background: rgba(255, 255, 255, 0.82);
+  transition: border-color 140ms var(--ease), color 140ms var(--ease), background 140ms var(--ease);
+}
+
+.dz .dz-view .btn-outline:hover:not(:disabled) {
+  color: var(--ink-l1);
+  border-color: rgba(15, 15, 36, 0.24);
+  background: #ffffff;
+}
+
+/* 温和微调：表头与行内次级链接默认退居第三层，悬停点亮 */
+.dz .dz-view table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l3);
+  letter-spacing: 0.01em;
+}
+
+.dz .dz-view table td {
+  font-size: 14px;
+  color: var(--ink-l2);
+}
+
+.dz .dz-view .op-sub,
+.dz .dz-view .op-link {
+  font-size: 12px;
+  color: var(--ink-l3);
+  transition: color 140ms var(--ease);
+}
+
+.dz .dz-view tr:hover .op-sub,
+.dz .dz-view tr:hover .op-link,
+.dz .dz-view .op-sub:hover,
+.dz .dz-view .op-link:hover {
+  color: var(--ink-l1);
+}
+
+/* ==========================================================================
+   1. Z 型视觉引导页 · 首页（/home）
+   第一层：28px 居中主标题 + 核心对话输入框与深墨发送键
+   第二层：拉开 28px 间距的 4 张创作方式入口卡（静息柔和，悬停浮现）
+   第三层：左侧项目导航与底部轻工具控件退居安静背景
+   ========================================================================== */
+
+.dz .view-home .stage-title {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--ink-l1);
+  margin-bottom: 22px;
+}
+
+.dz .view-home .composer {
+  box-shadow:
+    0 0 0 1px rgba(15, 15, 36, 0.1),
+    0 12px 32px -12px rgba(15, 15, 36, 0.08);
+  transition: box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+}
+
+.dz .view-home .composer:focus-within {
+  box-shadow:
+    0 0 0 1px rgba(15, 15, 36, 0.22),
+    0 16px 38px -14px rgba(15, 15, 36, 0.12);
+}
+
+.dz .view-home textarea.composer-input {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--ink-l1);
+}
+
+/* 输入框底部控制栏退居第三层，避免抢占正文输入与发送 CTA */
+.dz .view-home .ctl-pill {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-l2);
+  border-color: rgba(15, 15, 36, 0.09);
+}
+
+.dz .view-home .ctl-pill:hover {
+  color: var(--ink-l1);
+  border-color: rgba(15, 15, 36, 0.2);
+}
+
+/* 接近律：输入框与下方 4 张模式卡拉开清晰组间留白（28px） */
+.dz .view-home .modes-grid {
+  margin-top: 28px;
+  gap: 12px;
+}
+
+.dz .view-home .mode-card {
+  padding: 15px 16px;
+  border-color: rgba(15, 15, 36, 0.08);
+  background: rgba(255, 255, 255, 0.78);
+  gap: 6px;
+}
+
+.dz .view-home .mode-card:hover {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.18);
+}
+
+.dz .view-home .mode-card b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-home .mode-card .mode-flow {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-l3);
+  line-height: 1.45;
+}
+
+/* 首页左栏退居第三层，组间间距 18px、组内 2px */
+.dz .view-home .sidebar .side-sec {
+  margin-top: 18px;
+}
+
+.dz .view-home .sidebar .side-sec-toggle {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l3);
+}
+
+.dz .view-home .sidebar .side-item,
+.dz .view-home .sidebar .recent-body b {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-l2);
+}
+
+.dz .view-home .sidebar .recent-body small {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* ==========================================================================
+   2. Z 型视觉引导页 · 参考视频（/references）
+   第一层：4 列视频封面视觉墙 + 单行主标题（14px 600）
+   第二层：封面角标温和收敛为统一深墨毛玻璃，避免多彩贴纸互相打架
+   第三层：爆款选片 / 我的参考视频 / 抖音热梗 TOP 10 拉开 28px 模块呼吸间距
+   ========================================================================== */
+
+.dz .view-references .stage {
+  gap: 0;
+}
+
+.dz .view-references .stage-head {
+  margin-bottom: 16px;
+}
+
+.dz .view-references .rank-bar {
+  margin-bottom: 18px;
+}
+
+.dz .view-references .hot-grid {
+  gap: 16px;
+}
+
+.dz .view-references .hot-card {
+  border-color: rgba(15, 15, 36, 0.08);
+  box-shadow: none;
+}
+
+.dz .view-references .hot-card:hover {
+  border-color: rgba(15, 15, 36, 0.18);
+  box-shadow: var(--design-shadow);
+}
+
+/* 封面角标统一克制：低眩光深墨半透明底 + 12px 等宽字，把画面焦点还给封面本身 */
+.dz .view-references .hot-card .src-badge,
+.dz .view-references .hot-card .heat-pill,
+.dz .view-references .hot-card .dur-pill {
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(15, 15, 36, 0.66);
+  color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dz .view-references .hot-card .card-body {
+  padding: 11px 12px 12px;
+  gap: 6px;
+}
+
+.dz .view-references .hot-card .card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-references .hot-card .cat-tag {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-references .hot-card .sku-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l2);
+  transition: color 140ms var(--ease);
+}
+
+.dz .view-references .hot-card:hover .sku-link {
+  color: var(--design-accent);
+}
+
+/* 跨模块大间距：爆款网格 → 我的参考视频 → 热梗 TOP 10 */
+.dz .view-references .mine-sec {
+  margin-top: 28px;
+}
+
+.dz .view-references .mine-head {
+  margin-bottom: 12px;
+}
+
+.dz .view-references .mine-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-references .meme-section {
+  margin-top: 28px;
+  padding: 18px 20px;
+  border-color: rgba(15, 15, 36, 0.08);
+  box-shadow: none;
+  gap: 14px;
+}
+
+.dz .view-references .meme-head h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+/* ==========================================================================
+   3. Z 型视觉引导页 · 资产库（/asset-library）
+   顶部 10 个分库通过细竖线拆为「常用核心库 | 专业子库」两组，降低顶部过载感
+   ========================================================================== */
+
+.dz .view-assets .page-head {
+  padding: 18px 48px 16px 24px;
+  gap: 12px;
+}
+
+.dz .view-assets .lib-pills {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: rgba(15, 15, 36, 0.035);
+  border-color: rgba(15, 15, 36, 0.07);
+}
+
+.dz .view-assets .lib-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.dz .view-assets .lib-pill-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dz .view-assets .lib-pill-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: rgba(15, 15, 36, 0.14);
+  flex-shrink: 0;
+}
+
+.dz .view-assets .lib-pill {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-l2);
+  padding: 0 12px;
+}
+
+.dz .view-assets .lib-pill .cnt {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-assets .lib-pill.is-active {
+  color: var(--ink-l1);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(15, 15, 36, 0.09);
+}
+
+.dz .view-assets .main {
+  gap: 18px;
+}
+
+.dz .view-assets .cards-grid {
+  gap: 14px;
+}
+
+.dz .view-assets .asset-card {
+  border-color: rgba(15, 15, 36, 0.08);
+}
+
+.dz .view-assets .card-body {
+  padding: 10px 12px 12px;
+  gap: 4px;
+}
+
+.dz .view-assets .card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-assets .card-sub,
+.dz .view-assets .card-meta {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* ==========================================================================
+   4. F 型文字/数据密集页 · 项目列表与任务流水线（/）
+   页头 → 筛选栏（20px 呼吸）→ 项目列表（三层结构清晰左齐）
+   ========================================================================== */
+
+.dz .view-projects .main {
+  gap: 20px;
+}
+
+.dz .view-projects .page-head {
+  padding-bottom: 2px;
+}
+
+.dz .view-projects .filter-bar,
+.dz .view-projects .toolbar {
+  gap: 10px;
+}
+
+.dz .view-projects .chip,
+.dz .view-projects .pipe-chip {
+  font-size: 12px;
+  border-color: rgba(15, 15, 36, 0.09);
+  color: var(--ink-l2);
+}
+
+.dz .view-projects .pipe-chip b {
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-projects .proj-table {
+  border-color: rgba(15, 15, 36, 0.08);
+}
+
+.dz .view-projects .proj-table td.p-name b,
+.dz .view-projects .proj-table .p-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-projects .proj-table .p-sub,
+.dz .view-projects .proj-table .p-upd {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* ==========================================================================
+   5. F 型文字/数据密集页 · 商品库 SPU / SKU（/products）
+   左锚定 SPU 缩略图与主名（14px 600）+ 右对齐价格 + 筛选区与主表拉开 20px
+   ========================================================================== */
+
+.dz .view-products .main {
+  gap: 18px;
+}
+
+.dz .view-products .filter-chips {
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.dz .view-products .filter-chips .chip-k {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-products .filter-chips .chip {
+  font-size: 12px;
+  border-color: rgba(15, 15, 36, 0.09);
+  color: var(--ink-l2);
+}
+
+.dz .view-products .goods-table {
+  border-color: rgba(15, 15, 36, 0.08);
+}
+
+.dz .view-products .goods-table .g-name,
+.dz .view-products .goods-table td b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-products .goods-table .g-sku,
+.dz .view-products .goods-table .g-code,
+.dz .view-products .goods-table small {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-products .goods-table .price-now {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+  font-variant-numeric: tabular-nums;
+}
+
+.dz .view-products .goods-table .price-was {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* ==========================================================================
+   6. F 型数据密集页 · 投放台数据看板（/library/data/*）
+   24px 模块呼吸间距：页头 → 筛选栏 → 4 联 KPI 展示数字（26px）→ 趋势图 → 明细表
+   ========================================================================== */
+
+.dz .view-launch .main,
+.gy-page.lb-board {
+  gap: 22px;
+}
+
+.dz .view-launch .kpi-grid,
+.gy-cpsum {
+  gap: 14px;
+}
+
+.dz .view-launch .kpi-card,
+.gy-cpsum .t {
+  padding: 16px 18px;
+  border-color: rgba(15, 15, 36, 0.08);
+  box-shadow: 0 0 0 1px rgba(15, 15, 36, 0.08);
+  gap: 6px;
+}
+
+.dz .view-launch .kpi-label,
+.gy-cpsum small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l3);
+}
+
+.dz .view-launch .kpi-value,
+.gy-cpsum b {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink-l1);
+}
+
+.dz .view-launch .kpi-foot {
+  font-size: 12px;
+  color: var(--ink-l3);
+  margin-top: 2px;
+}
+
+.dz .view-launch .prod-cell b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-launch .prod-cell small {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+/* 温和化 ROI 峰值标签与趋势标题层级 */
+.lb-trend h3,
+.lb-skus h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.lb-peak {
+  border-color: rgba(255, 167, 23, 0.42);
+  background: rgba(255, 167, 23, 0.08);
+  color: #a66200;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   7. F 型文字密集页 · 知识库（/knowledge）
+   核心改进：放正倾斜便利签、去掉仿胶带/折角过度装饰、柔和收敛三色底面浓度
+   保留熟悉的三类分类标签，让规则正文（14px 600）成为毫无干扰的绝对主角
+   ========================================================================== */
+
+.dz .view-knowledge .kmain {
+  gap: 22px;
+}
+
+.dz .view-knowledge .kb-notes {
+  gap: 14px;
+  padding: 16px;
+}
+
+.dz .view-knowledge .knote {
+  border-radius: 12px;
+  padding: 14px 16px;
+  gap: 10px;
+  min-height: 124px;
+  border: 1px solid rgba(15, 15, 36, 0.08);
+  box-shadow: none;
+  background: #ffffff;
+  transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease), transform 150ms var(--ease);
+}
+
+/* 放正倾斜角度、移除胶带与折角伪元素装饰 */
+.dz .view-knowledge .knote:nth-child(3n+1),
+.dz .view-knowledge .knote:nth-child(3n+2) {
+  transform: none;
+}
+
+.dz .view-knowledge .knote:hover {
+  transform: translateY(-2px);
+  border-color: rgba(15, 15, 36, 0.18);
+  box-shadow: var(--design-shadow);
+}
+
+.dz .view-knowledge .knote::before,
+.dz .view-knowledge .knote::after {
+  display: none;
+}
+
+/* 温和微调：延续极光三色识别，但将底色压低至极浅 14%–18% 护眼浓度 */
+.dz .view-knowledge .knote.is-algo {
+  background: linear-gradient(180deg, rgba(218, 212, 255, 0.2) 0%, #ffffff 68%);
+}
+
+.dz .view-knowledge .knote.is-hard {
+  background: linear-gradient(180deg, rgba(255, 214, 194, 0.2) 0%, #ffffff 68%);
+}
+
+.dz .view-knowledge .knote.is-ops {
+  background: linear-gradient(180deg, rgba(196, 240, 224, 0.2) 0%, #ffffff 68%);
+}
+
+.dz .view-knowledge .knote-lvl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l2);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 15, 36, 0.08);
+}
+
+.dz .view-knowledge .knote-hits,
+.dz .view-knowledge .knote-date {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-knowledge .knote-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   8. F 型运营管理页 · 团队管理（/team/*）
+   24px 模块间距：页头（唯一深墨“新增成员”）→ KPI 摘要 → 筛选行 → 成员表 → 底部双栏
+   ========================================================================== */
+
+.dz .view-team .main {
+  gap: 22px;
+}
+
+.dz .view-team .kpi-grid {
+  gap: 12px;
+}
+
+.dz .view-team .kpi-card {
+  padding: 15px 16px;
+  gap: 6px;
+  border-color: rgba(15, 15, 36, 0.08);
+  box-shadow: none;
+}
+
+.dz .view-team .kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-l3);
+}
+
+.dz .view-team .kpi-value {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-l1);
+}
+
+.dz .view-team .kpi-meta {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-team .member-cell b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-team .acct {
+  font-size: 12px;
+  color: var(--ink-l3);
+}
+
+.dz .view-team .role-tag {
+  font-size: 12px;
+  border-color: rgba(15, 15, 36, 0.1);
+  color: var(--ink-l2);
+}
+
+.dz .view-team .role-tag.is-admin {
+  border-color: rgba(15, 15, 36, 0.28);
+  color: var(--ink-l1);
+  font-weight: 500;
+}
+
+.dz .view-team .duo-grid {
+  gap: 16px;
+}
+
+.dz .view-team .sub-card {
+  padding: 18px 18px 14px;
+  gap: 12px;
+  border-color: rgba(15, 15, 36, 0.08);
+}
+
+.dz .view-team .sub-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-l1);
+}
+
+.dz .view-team .sub-head small {
+  font-size: 12px;
+  color: var(--ink-l3);
+}

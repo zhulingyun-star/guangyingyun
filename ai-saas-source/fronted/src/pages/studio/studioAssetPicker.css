@@ -1,0 +1,689 @@
+/* ==========================================================================
+   创作台视听资产库弹窗选择器（与首页 SPU/SKU 选择弹窗同源 · 极光浅玻璃）
+   ========================================================================== */
+
+.gy-overlay.gy-new:has(.sap-wrap) {
+  background: rgba(15, 15, 36, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 20px;
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) {
+  width: min(1040px, calc(100vw - 40px)) !important;
+  height: min(82vh, 720px);
+  max-height: calc(100vh - 40px);
+  padding: 20px 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(15, 15, 36, 0.1);
+  background:
+    radial-gradient(540px 210px at 14% -40px, rgba(255, 214, 194, 0.34), transparent 72%),
+    radial-gradient(600px 230px at 52% -50px, rgba(218, 212, 255, 0.28), transparent 74%),
+    radial-gradient(500px 210px at 88% -35px, rgba(196, 240, 224, 0.32), transparent 72%),
+    #fbfbfc;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.7) inset,
+    0 24px 64px -16px rgba(15, 15, 36, 0.22);
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) .gy-dialog-head {
+  flex: none;
+  padding-bottom: 2px;
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) .gy-dialog-head h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #0f0f24;
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) .gy-dialog-head .gy-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  color: rgba(15, 15, 36, 0.56);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) .gy-dialog-head .gy-icon-btn:hover {
+  background: rgba(15, 15, 36, 0.06);
+  color: #0f0f24;
+}
+
+.gy-overlay.gy-new .gy-dialog:has(.sap-wrap) .gy-dialog-foot {
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 15, 36, 0.08);
+}
+
+.gy-new .sap-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gy-new .sap-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gy-new .sap-search {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 36, 0.11);
+  background: rgba(255, 255, 255, 0.92);
+  color: rgba(15, 15, 36, 0.46);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.gy-new .sap-search:focus-within {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.32);
+  box-shadow: 0 0 0 3px rgba(15, 15, 36, 0.06);
+}
+
+.gy-new .sap-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  color: #0f0f24;
+  background: transparent;
+}
+
+.gy-new .sap-search .sap-search-clear {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  color: rgba(15, 15, 36, 0.46);
+  cursor: pointer;
+}
+
+.gy-new .sap-search .sap-search-clear:hover {
+  background: rgba(15, 15, 36, 0.06);
+  color: #0f0f24;
+}
+
+.gy-new .sap-scope-stat {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.5);
+  white-space: nowrap;
+}
+
+.gy-new .sap-scope-stat b {
+  color: #0f0f24;
+  font-weight: 600;
+}
+
+.gy-new button.sap-douyin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 36, 0.14);
+  background: #ffffff;
+  color: #0f0f24;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.gy-new button.sap-douyin-btn:hover {
+  background: #0f0f24;
+  border-color: #0f0f24;
+  color: #ffffff;
+}
+
+.gy-new .sap-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.gy-new .sap-tree {
+  border-right: 1px solid rgba(15, 15, 36, 0.08);
+  padding-right: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gy-new .sap-tree-head {
+  padding: 2px 10px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(15, 15, 36, 0.46);
+  user-select: none;
+}
+
+.gy-new .sap-tree button.sap-folder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13px;
+  color: rgba(15, 15, 36, 0.68);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.gy-new .sap-tree button.sap-folder svg {
+  flex: none;
+  color: rgba(15, 15, 36, 0.42);
+}
+
+.gy-new .sap-tree button.sap-folder:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(15, 15, 36, 0.08);
+  color: #0f0f24;
+}
+
+.gy-new .sap-tree button.sap-folder.is-active,
+.gy-new .sap-tree button.sap-folder.is-active:hover {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.12);
+  color: #0f0f24;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 15, 36, 0.05);
+}
+
+.gy-new .sap-tree button.sap-folder.is-active svg {
+  color: #0f0f24;
+}
+
+.gy-new .sap-tree button.sap-folder .lbl {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-tree button.sap-folder .cnt {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.46);
+  font-variant-numeric: tabular-nums;
+}
+
+.gy-new .sap-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.gy-new .sap-quick-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.gy-new .sap-quick-row:empty {
+  display: none;
+}
+
+.gy-new button.sap-quick-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 15, 36, 0.09);
+  background: rgba(255, 255, 255, 0.9);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.gy-new button.sap-quick-card:hover {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.22);
+}
+
+.gy-new button.sap-quick-card.is-active,
+.gy-new button.sap-quick-card.is-active:hover {
+  background: #ffffff;
+  border-color: #0f0f24;
+  box-shadow: 0 2px 10px rgba(15, 15, 36, 0.07);
+}
+
+.gy-new .sap-quick-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(15, 15, 36, 0.05);
+  color: #0f0f24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gy-new .sap-quick-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gy-new .sap-quick-info b {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f0f24;
+}
+
+.gy-new .sap-quick-info small {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-radio {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(15, 15, 36, 0.26);
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.gy-new .sap-radio.is-on {
+  background: #0f0f24;
+  border-color: #0f0f24;
+}
+
+/* 模特/场景视觉卡片网格 */
+.gy-new .sap-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.gy-new button.sap-vcard {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 15, 36, 0.09);
+  background: #ffffff;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.gy-new button.sap-vcard:hover {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.24);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 15, 36, 0.06);
+}
+
+.gy-new button.sap-vcard.is-selected,
+.gy-new button.sap-vcard.is-selected:hover {
+  background: #ffffff;
+  border-color: #0f0f24;
+  box-shadow: 0 0 0 1px #0f0f24, 0 8px 20px rgba(15, 15, 36, 0.08);
+  transform: none;
+}
+
+.gy-new .sap-vcard-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.gy-new .sap-vcard-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gy-new .sap-vcard-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: rgba(15, 15, 36, 0.34);
+  background: linear-gradient(135deg, rgba(15, 15, 36, 0.03), rgba(54, 178, 133, 0.07));
+}
+
+.gy-new .sap-vcard-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  background: rgba(15, 15, 36, 0.25);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+
+.gy-new .sap-vcard-check.is-on {
+  background: #0f0f24;
+  border-color: #ffffff;
+}
+
+.gy-new .sap-vcard-body {
+  padding: 9px 11px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gy-new .sap-vcard-body b {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f0f24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-vcard-body small {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 音色与 BGM 试听列表 */
+.gy-new .sap-audio-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gy-new .sap-audio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gy-new .sap-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(15, 15, 36, 0.52);
+}
+
+.gy-new .sap-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gy-new button.sap-preset-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 15, 36, 0.09);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 130ms ease, background 130ms ease;
+}
+
+.gy-new button.sap-preset-item:hover {
+  background: #ffffff;
+  border-color: rgba(15, 15, 36, 0.24);
+}
+
+.gy-new button.sap-preset-item.is-selected,
+.gy-new button.sap-preset-item.is-selected:hover {
+  background: rgba(54, 178, 133, 0.06);
+  border-color: #0f0f24;
+}
+
+.gy-new .sap-preset-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(15, 15, 36, 0.05);
+  color: #0f0f24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gy-new .sap-preset-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gy-new .sap-preset-text b {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f0f24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-preset-text small {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-audio-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(15, 15, 36, 0.09);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.gy-new .sap-audio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(15, 15, 36, 0.06);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.gy-new .sap-audio-row:last-child {
+  border-bottom: none;
+}
+
+.gy-new .sap-audio-row:hover {
+  background: rgba(15, 15, 36, 0.025);
+}
+
+.gy-new .sap-audio-row.is-selected {
+  background: rgba(54, 178, 133, 0.065);
+}
+
+.gy-new button.sap-play-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 15, 36, 0.14);
+  background: #ffffff;
+  color: #0f0f24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.gy-new button.sap-play-btn:hover,
+.gy-new button.sap-play-btn.is-playing {
+  background: #0f0f24;
+  border-color: #0f0f24;
+  color: #ffffff;
+}
+
+.gy-new .sap-audio-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gy-new .sap-audio-info b {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f0f24;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-audio-info small {
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.48);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gy-new .sap-empty {
+  padding: 44px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(15, 15, 36, 0.48);
+  border: 1px dashed rgba(15, 15, 36, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.gy-new .sap-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gy-new .sap-foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.gy-new .sap-picked-summary {
+  font-size: 13px;
+  color: rgba(15, 15, 36, 0.65);
+}
+
+.gy-new .sap-picked-summary b {
+  color: #0f0f24;
+  font-weight: 600;
+}
+
+.gy-new .sap-manage-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: rgba(15, 15, 36, 0.56);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.gy-new .sap-manage-link:hover {
+  color: #0f0f24;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.gy-new .sap-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 780px) {
+  .gy-new .sap-body {
+    grid-template-columns: 1fr;
+  }
+  .gy-new .sap-tree {
+    border-right: none;
+    border-bottom: 1px solid rgba(15, 15, 36, 0.08);
+    padding-right: 0;
+    padding-bottom: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .gy-new .sap-tree-head {
+    display: none;
+  }
+  .gy-new .sap-tree button.sap-folder {
+    width: auto;
+  }
+  .gy-new .sap-preset-grid {
+    grid-template-columns: 1fr;
+  }
+}
