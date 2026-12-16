@@ -1,451 +1,485 @@
-import { useEffect, useState } from 'react';
+import GySelect from './gy/Select';
 import {
-  CheckSquare,
-  Code2,
-  Download,
-  GitBranch,
-  LayoutDashboard,
-  ListChecks,
-  Menu,
-  ShieldAlert,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import {
-  AUDIT_FINDINGS,
-  DECISION_ITEMS,
-  ROUTE_AUDIT_ROWS,
-  USER_JOURNEYS,
-  VERIFIED_STRENGTHS,
-} from './data/auditData';
-import {
-  AuditDimension,
-  CodeJumpTarget,
-  DecisionRecord,
-  RepoMeta,
-  Severity,
-  TriageRecord,
-  TriageStatus,
-} from './types/audit';
-import OverviewView from './components/OverviewView';
-import FindingsView from './components/FindingsView';
-import UxRouteDecisionView from './components/UxRouteDecisionView';
-import CodeViewerView from './components/CodeViewerView';
-import ChecklistView from './components/ChecklistView';
-import ExportModal from './components/ExportModal';
-import WorkbenchApp from './workbench/WorkbenchApp';
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+import { Route, Routes, useParams, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { request, post, resetCsrf, friendlyError } from './api';
+import { Workspace, Loading, ErrorState, Modal, Field } from './components/UI';
+import type { Client } from './types';
+import { categories } from './types';
+import Shell from './gy/Shell';
+import { StudioTasksProvider } from './pages/studio/StudioTasksContext';
 
-type AppMode = 'workbench' | 'audit';
-type ActiveTab = 'overview' | 'findings' | 'ux_decisions' | 'code' | 'checklist';
-
-const TRIAGE_STORAGE_KEY = 'guangyingyun-audit-triage-v2';
-const DECISIONS_STORAGE_KEY = 'guangyingyun-audit-decisions-v1';
-
-const TAB_TITLES: Record<ActiveTab, string> = {
-  overview: '上线体检总览',
-  findings: '全量问题库',
-  ux_decisions: '路由、动线与入口决策台',
-  code: '同步本地源码浏览器',
-  checklist: '上线清零核销清单',
-};
-
-function loadJsonStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
+class AppErrorBoundary extends Component<
+  { children: ReactNode; onGoHome: () => void; resetKey?: string },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const msg = friendlyError(this.state.error);
+    return (
+      <div className="gy-page gy-new" style={{ maxWidth: 640, margin: '48px auto' }}>
+        <div
+          className="gy-card"
+          style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
+          <h2 style={{ margin: 0, fontSize: 18 }}>页面遇到异常，已自动保护现场</h2>
+          <p style={{ margin: 0, color: '#475569', lineHeight: 1.6 }}>{msg}</p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              className="gy-btn primary"
+              onClick={() => {
+                this.setState({ error: null });
+                window.location.reload();
+              }}
+            >
+              刷新当前页面
+            </button>
+            <button
+              type="button"
+              className="gy-btn secondary"
+              onClick={() => {
+                this.setState({ error: null });
+                this.props.onGoHome();
+              }}
+            >
+              返回工作台首页
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 }
+import DetailFrame from './components/DetailFrame';
+import Login from './pages/login/Login';
+import Home from './pages/home/Home';
+import type { Me } from './pages/team/data';
+
+const LAZY_RELOAD_KEY = 'gy-lazy-reload-ts';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('Outdated Optimize Dep')
+  );
+}
+
+/**
+ * 带自动重试与陈旧依赖自愈的懒加载封装：
+ * 解决开发代理瞬断或 Vite 依赖重编译导致的 dynamic import 偶发失败，避免 React.lazy 永久缓存异常。
+ */
+function lazyWithRetry<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const mod = await loader();
+        try {
+          sessionStorage.removeItem(LAZY_RELOAD_KEY);
+        } catch {
+          /* ignore storage errors */
+        }
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        }
+      }
+    }
+    if (isChunkLoadError(lastError)) {
+      try {
+        const prev = Number(sessionStorage.getItem(LAZY_RELOAD_KEY) || '0');
+        if (!prev || Date.now() - prev > 15_000) {
+          sessionStorage.setItem(LAZY_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch {
+        /* ignore storage errors */
+      }
+    }
+    throw lastError;
+  });
+}
+
+// 各页面按需加载：首屏只下载外壳和当前页面，不再一次下载全部页面
+const ProductList = lazyWithRetry(() => import('./pages/products/ProductList'));
+const ProductNew = lazyWithRetry(() => import('./pages/products/ProductNew'));
+const ProductDetail = lazyWithRetry(() => import('./pages/products/ProductDetail'));
+const ProductReview = lazyWithRetry(() => import('./pages/products/ProductReview'));
+const ReferenceList = lazyWithRetry(() => import('./pages/references/ReferenceList'));
+const ReferenceDetail = lazyWithRetry(() => import('./pages/references/ReferenceDetail'));
+const ProjectList = lazyWithRetry(() => import('./pages/projects/ProjectList'));
+const CampaignWorkspace = lazyWithRetry(() => import('./pages/projects/CampaignWorkspace'));
+const Dialogue = lazyWithRetry(() => import('./pages/create/Dialogue'));
+const DirectStudio = lazyWithRetry(() => import('./pages/studio/DirectStudio'));
+const AssetLibrary = lazyWithRetry(() => import('./pages/assetlib/AssetLibrary'));
+const Knowledge = lazyWithRetry(() => import('./pages/knowledge/Knowledge'));
+const Billing = lazyWithRetry(() => import('./pages/billing/Billing'));
+const ProjectNew = lazyWithRetry(() => import('./pages/projects/ProjectNew'));
+const ProjectDetail = lazyWithRetry(() => import('./pages/projects/ProjectDetail'));
+const VideoList = lazyWithRetry(() => import('./pages/library/VideoList'));
+const VideoDetail = lazyWithRetry(() => import('./pages/library/VideoDetail'));
+const ImportPage = lazyWithRetry(() => import('./pages/library/ImportPage'));
+const DataBoard = lazyWithRetry(() => import('./pages/library/DataBoard'));
+const LaunchFrame = lazyWithRetry(() => import('./pages/library/LaunchFrame'));
+const Suggestions = lazyWithRetry(() => import('./pages/library/Suggestions'));
+const Members = lazyWithRetry(() => import('./pages/team/Members'));
+const TeamFrame = lazyWithRetry(() => import('./pages/team/TeamFrame'));
+const MemberNew = lazyWithRetry(() => import('./pages/team/MemberNew'));
+const Roles = lazyWithRetry(() => import('./pages/team/Roles'));
+const Workload = lazyWithRetry(() => import('./pages/team/Workload'));
 
 export default function App() {
-  const [appMode, setAppMode] = useState<AppMode>('workbench');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [repoMeta, setRepoMeta] = useState<RepoMeta | null>(null);
-
-  // Findings filters
-  const [dimensionFilter, setDimensionFilter] = useState<AuditDimension | 'all'>('all');
-  const [severityFilter, setSeverityFilter] = useState<Severity | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<TriageStatus | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFindingId, setSelectedFindingId] = useState<string | null>('SEC-01');
-
-  // Code viewer target
-  const [codeJumpTarget, setCodeJumpTarget] = useState<CodeJumpTarget | null>(null);
-
-  // Persistent triage & owner decision stores
-  const [triage, setTriage] = useState<Record<string, TriageRecord>>(() =>
-    loadJsonStorage<Record<string, TriageRecord>>(TRIAGE_STORAGE_KEY, {}),
-  );
-  const [decisions, setDecisions] = useState<Record<string, DecisionRecord>>(() =>
-    loadJsonStorage<Record<string, DecisionRecord>>(DECISIONS_STORAGE_KEY, {}),
-  );
-
-  // Export modal & toast
-  const [exportOpen, setExportOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-
+  const cache = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const me = useQuery({
+    queryKey: ['me'],
+    queryFn: () => request<Me>('/auth/me').then((m) => m ?? null),
+  });
+  const clients = useQuery({
+    queryKey: ['clients'],
+    queryFn: () => request<Client[]>('/clients'),
+    enabled: !!me.data,
+  });
+  const [active, setActive] = useState(() => localStorage.getItem('guangyingyun-client') ?? '');
+  const [toast, setToast] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
   useEffect(() => {
-    fetch('/api/repo/meta')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: RepoMeta | null) => {
-        if (data) setRepoMeta(data);
-      })
-      .catch(() => {
-        /* fallback metadata handled in views */
-      });
-  }, []);
-
+    const onUnauthorized = () => {
+      cache.setQueryData(['me'], null);
+    };
+    window.addEventListener('unauthorized', onUnauthorized);
+    return () => window.removeEventListener('unauthorized', onUnauthorized);
+  }, [cache]);
   useEffect(() => {
-    try {
-      localStorage.setItem(TRIAGE_STORAGE_KEY, JSON.stringify(triage));
-    } catch {
-      /* ignore storage quota errors */
-    }
-  }, [triage]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DECISIONS_STORAGE_KEY, JSON.stringify(decisions));
-    } catch {
-      /* ignore storage quota errors */
-    }
-  }, [decisions]);
-
-  const notify = (message: string) => {
-    setToast(message);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === message ? null : prev));
-    }, 2600);
-  };
-
-  const updateTriage = (id: string, patch: Partial<TriageRecord>) => {
-    setTriage((prev) => {
-      const curr = prev[id] ?? { status: 'open' as TriageStatus, note: '', updatedAt: '' };
-      return {
-        ...prev,
-        [id]: {
-          ...curr,
-          ...patch,
-          updatedAt: new Date().toISOString(),
-        },
-      };
-    });
-  };
-
-  const toggleResolved = (id: string) => {
-    const curr = triage[id]?.status ?? 'open';
-    const next: TriageStatus = curr === 'resolved' ? 'open' : 'resolved';
-    updateTriage(id, { status: next });
-    notify(next === 'resolved' ? `已核销 ${id}` : `已重新打开 ${id}`);
-  };
-
-  const updateDecision = (id: string, patch: Partial<DecisionRecord>) => {
-    setDecisions((prev) => {
-      const curr = prev[id] ?? { decision: 'pending', note: '', updatedAt: '' };
-      return {
-        ...prev,
-        [id]: {
-          ...curr,
-          ...patch,
-          updatedAt: new Date().toISOString(),
-        },
-      };
-    });
-  };
-
-  const handleDrillToFindings = (opts: {
-    dimension?: AuditDimension | 'all';
-    severity?: Severity | 'all';
-    findingId?: string;
-  }) => {
-    if (opts.dimension !== undefined) setDimensionFilter(opts.dimension);
-    else if (opts.findingId) setDimensionFilter('all');
-    if (opts.severity !== undefined) setSeverityFilter(opts.severity);
-    else if (opts.findingId) setSeverityFilter('all');
-    if (opts.findingId) {
-      setStatusFilter('all');
-      setSearchQuery('');
-      setSelectedFindingId(opts.findingId);
-    }
-    setActiveTab('findings');
-    setMobileNavOpen(false);
-  };
-
-  const handleJumpToCode = (target: CodeJumpTarget) => {
-    setCodeJumpTarget({ ...target });
-    setActiveTab('code');
-    setMobileNavOpen(false);
-  };
-
-  const resetFilters = () => {
-    setDimensionFilter('all');
-    setSeverityFilter('all');
-    setStatusFilter('all');
-    setSearchQuery('');
-  };
-
-  const p0Total = AUDIT_FINDINGS.filter((f) => f.severity === 'P0').length;
-  const p0Open = AUDIT_FINDINGS.filter((f) => {
-    if (f.severity !== 'P0') return false;
-    const st = triage[f.id]?.status ?? 'open';
-    return st !== 'resolved' && st !== 'accepted';
-  }).length;
-  const decidedCount = DECISION_ITEMS.filter(
-    (d) => (decisions[d.id]?.decision ?? 'pending') !== 'pending',
-  ).length;
-
-  const navItems: {
-    id: ActiveTab;
-    label: string;
-    icon: typeof LayoutDashboard;
-    meta?: string;
-  }[] = [
-    { id: 'overview', label: '上线体检总览', icon: LayoutDashboard },
-    { id: 'findings', label: '全量问题库', icon: ShieldAlert, meta: `${AUDIT_FINDINGS.length}` },
-    {
-      id: 'ux_decisions',
-      label: '路由与入口决策',
-      icon: GitBranch,
-      meta: `${decidedCount}/${DECISION_ITEMS.length}`,
-    },
-    { id: 'code', label: '同步本地源码', icon: Code2 },
-    { id: 'checklist', label: '上线清零清单', icon: CheckSquare },
-  ];
-
-  const sidebarContent = (
-    <div className="flex flex-col h-full">
-      <div className="h-14 px-5 border-b border-slate-200 flex items-center justify-between shrink-0">
-        <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-          光影云 · 商业化审计台
-        </span>
-        <button
-          type="button"
-          aria-label="关闭侧栏"
-          onClick={() => setMobileNavOpen(false)}
-          className="lg:hidden p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="主导航">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                setMobileNavOpen(false);
-              }}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'bg-slate-900 text-white font-medium'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.meta && (
-                <span
-                  className={`font-mono text-xs tabular-nums shrink-0 ${
-                    active ? 'text-slate-300' : 'text-slate-400'
-                  }`}
-                >
-                  {item.meta}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* P0 Go-Live Progress Summary in Sidebar Footer */}
-      <div className="p-4 border-t border-slate-200 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="font-medium text-slate-700">B2B 邀请制 P0 清零</span>
-          <span className="font-mono tabular-nums font-semibold text-slate-900">
-            {p0Total - p0Open}/{p0Total}
-          </span>
-        </div>
-        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#16A34A] transition-transform duration-200 origin-left"
-            style={{ transform: `scaleX(${(p0Total - p0Open) / Math.max(1, p0Total)})` }}
-          />
-        </div>
-        <div className="text-[11px] text-slate-500 font-mono truncate">
-          同步基线：{repoMeta?.shortSha ?? 'dc7f57f'}
-        </div>
-      </div>
-    </div>
-  );
-
-  if (appMode === 'workbench') {
-    return <WorkbenchApp onSwitchToAudit={() => setAppMode('audit')} />;
-  }
-
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-[252px] shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen">
-        {sidebarContent}
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div className="w-[264px] bg-white border-r border-slate-200 h-full">
-            {sidebarContent}
-          </div>
-          <button
-            type="button"
-            aria-label="关闭遮罩"
-            onClick={() => setMobileNavOpen(false)}
-            className="flex-1 bg-slate-900/35"
-          />
-        </div>
-      )}
-
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Contract: Breadcrumb on left, Dual-Mode Switch + Export CTA on right */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              aria-label="打开导航"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-lg cursor-pointer"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <nav aria-label="面包屑" className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-600 whitespace-nowrap shrink-0">光影云 AI-saas</span>
-              <span className="text-slate-300" aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-950 truncate">{TAB_TITLES[activeTab]}</span>
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAppMode('workbench')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F0F24] bg-[#EBF9F3] border border-[#36B285]/40 rounded-lg hover:bg-[#DCF5EA] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#228561]" />
-              打开光影云实机预览
-            </button>
-            <button
-              type="button"
-              onClick={() => setExportOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              导出审查报告
-            </button>
-          </div>
-        </header>
-
-        {/* Active Viewport */}
-        <main className="flex-1 p-4 lg:p-8 max-w-[1560px] w-full mx-auto">
-          {activeTab === 'overview' && (
-            <OverviewView
-              meta={repoMeta}
-              findings={AUDIT_FINDINGS}
-              triage={triage}
-              decisionItems={DECISION_ITEMS}
-              decisions={decisions}
-              strengths={VERIFIED_STRENGTHS}
-              onDrillToFindings={handleDrillToFindings}
-              onOpenDecisions={() => setActiveTab('ux_decisions')}
-              onJumpToCode={handleJumpToCode}
-            />
-          )}
-
-          {activeTab === 'findings' && (
-            <FindingsView
-              findings={AUDIT_FINDINGS}
-              triage={triage}
-              dimensionFilter={dimensionFilter}
-              severityFilter={severityFilter}
-              statusFilter={statusFilter}
-              searchQuery={searchQuery}
-              selectedId={selectedFindingId}
-              onDimensionChange={setDimensionFilter}
-              onSeverityChange={setSeverityFilter}
-              onStatusChange={setStatusFilter}
-              onSearchChange={setSearchQuery}
-              onSelectFinding={setSelectedFindingId}
-              onUpdateTriage={updateTriage}
-              onResetFilters={resetFilters}
-              onJumpToCode={handleJumpToCode}
-            />
-          )}
-
-          {activeTab === 'ux_decisions' && (
-            <UxRouteDecisionView
-              decisionItems={DECISION_ITEMS}
-              decisions={decisions}
-              routes={ROUTE_AUDIT_ROWS}
-              journeys={USER_JOURNEYS}
-              onUpdateDecision={updateDecision}
-              onJumpToCode={handleJumpToCode}
-              onJumpToFinding={(fid) => handleDrillToFindings({ findingId: fid })}
-            />
-          )}
-
-          {activeTab === 'code' && (
-            <CodeViewerView
-              findings={AUDIT_FINDINGS}
-              jumpTarget={codeJumpTarget}
-              onJumpToFinding={(fid) => handleDrillToFindings({ findingId: fid })}
-            />
-          )}
-
-          {activeTab === 'checklist' && (
-            <ChecklistView
-              findings={AUDIT_FINDINGS}
-              triage={triage}
-              onToggleResolved={toggleResolved}
-              onJumpToFinding={(fid) => handleDrillToFindings({ findingId: fid })}
-              onJumpToCode={handleJumpToCode}
-            />
-          )}
-        </main>
-      </div>
-
-      {/* Export Modal */}
-      <ExportModal
-        open={exportOpen}
-        meta={repoMeta}
-        allFindings={AUDIT_FINDINGS}
-        triage={triage}
-        decisionItems={DECISION_ITEMS}
-        decisions={decisions}
-        routes={ROUTE_AUDIT_ROWS}
-        strengths={VERIFIED_STRENGTHS}
-        onClose={() => setExportOpen(false)}
-        onNotify={notify}
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const client = clients.data?.find((c) => c.id === active) ?? clients.data?.[0];
+  if (me.isPending) return <Loading />;
+  if (!me.data)
+    return (
+      <Login
+        onLogin={() => {
+          cache.clear();
+          navigate('/home', { replace: true });
+          me.refetch();
+        }}
       />
-
-      {/* Quiet Toast Notification */}
+    );
+  if (clients.isPending) return <Loading />;
+  if (clients.error) return <ErrorState error={clients.error} retry={() => clients.refetch()} />;
+  const createDialog = creating && (
+    <Modal title="新建客户空间" onClose={() => setCreating(false)}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          setCreateError('');
+          try {
+            const c = await post<Client>('/clients', Object.fromEntries(fd));
+            await cache.invalidateQueries({ queryKey: ['clients'] });
+            setActive(c.id);
+            localStorage.setItem('guangyingyun-client', c.id);
+            setCreating(false);
+            navigate('/');
+          } catch (err) {
+            setCreateError((err as Error).message);
+          }
+        }}
+      >
+        <Field label="客户名称">
+          <input name="name" required maxLength={100} placeholder="例如：新品牌 · 内容组" />
+        </Field>
+        <Field label="主营品类">
+          <GySelect name="category">
+            {categories.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </GySelect>
+        </Field>
+        {createError && <ErrorState error={new Error(createError)} />}
+        <button className="primary" type="submit">
+          创建客户空间
+        </button>
+      </form>
+    </Modal>
+  );
+  if (!client && me.data.canManage === false)
+    return (
+      <div className="login">
+        <section className="login-form">
+          <h2>暂无可访问的客户</h2>
+          <p>请联系团队管理员，在「团队管理 · 成员与权限」中为你分配客户。</p>
+          <button
+            onClick={async () => {
+              await request('/auth/logout', { method: 'POST' });
+              resetCsrf();
+              try {
+                localStorage.removeItem('guangyingyun-client');
+              } catch {
+                /* 存储不可用时忽略 */
+              }
+              cache.clear();
+              me.refetch();
+            }}
+          >
+            退出登录
+          </button>
+        </section>
+      </div>
+    );
+  if (!client)
+    return (
+      <>
+        <button onClick={() => setCreating(true)}>创建第一个客户</button>
+        {createDialog}
+      </>
+    );
+  return (
+    <Workspace.Provider
+      value={{
+        client,
+        username: me.data.username,
+        notify: setToast,
+        clients: clients.data ?? [],
+        switchClient: (id) => {
+          setActive(id);
+          localStorage.setItem('guangyingyun-client', id);
+        },
+      }}
+    >
+      <StudioTasksProvider>
+      <Shell
+        client={client}
+        clients={clients.data ?? []}
+        username={me.data.username}
+        displayName={me.data.displayName || me.data.username}
+        roleLabel={me.data.roleLabel}
+        canCreateClient={me.data.canManage !== false}
+        onSwitch={(id) => {
+          setActive(id);
+          localStorage.setItem('guangyingyun-client', id);
+          navigate('/');
+        }}
+        onCreateClient={() => setCreating(true)}
+        onLogout={async () => {
+          await request('/auth/logout', { method: 'POST' });
+          resetCsrf();
+          try {
+            localStorage.removeItem('guangyingyun-client');
+          } catch {
+            /* 存储不可用时忽略 */
+          }
+          cache.clear();
+          navigate('/');
+          me.refetch();
+        }}
+      >
+        <AppErrorBoundary onGoHome={() => navigate('/home')} resetKey={location.pathname}>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/home" element={<Home />} />
+              <Route path="/asset-library" element={<AssetLibrary />} />
+              <Route path="/create" element={<Dialogue />} />
+              <Route path="/create/simple" element={<DirectStudio mode="ONE_CLICK" />} />
+              <Route path="/create/pro" element={<DirectStudio mode="FRAMEWORK" />} />
+              <Route path="/create/remake" element={<DirectStudio mode="REMAKE" />} />
+              <Route path="/create/story" element={<DirectStudio mode="STORY" />} />
+              <Route path="/launch/*" element={<Navigate to="/library/data/materials" replace />} />
+              <Route path="/knowledge" element={<Knowledge />} />
+              <Route path="/billing" element={<Billing />} />
+              <Route path="/" element={<ProjectList />} />
+              <Route path="/campaigns/:id" element={<CampaignWorkspace />} />
+              <Route path="/p/new" element={<ProjectNew />} />
+              <Route path="/p/:id" element={<ProjectDetail />} />
+              <Route path="/campaigns" element={<Moved to="/" />} />
+              <Route path="/projects/:id/*" element={<CampaignRedirect />} />
+              <Route path="/content" element={<Moved to="/create" />} />
+              <Route path="/gallery" element={<Moved to="/library" />} />
+              {/* 团队管理：成员与权限、分团队与资产权限、新增成员、角色与权限、工作负荷；以前的分工联系人挪到 /team/contacts */}
+              <Route path="/team" element={<Members />} />
+              <Route path="/team/groups" element={<Moved to="/team" />} />
+              <Route
+                path="/team/new"
+                element={
+                  <TeamFrame>
+                    <MemberNew />
+                  </TeamFrame>
+                }
+              />
+              <Route
+                path="/team/roles"
+                element={
+                  <TeamFrame>
+                    <Roles />
+                  </TeamFrame>
+                }
+              />
+              <Route
+                path="/team/workload"
+                element={
+                  <TeamFrame>
+                    <Workload />
+                  </TeamFrame>
+                }
+              />
+              <Route path="/team/contacts" element={<Moved to="/team" />} />
+              <Route path="/studio" element={<Moved to="/create/simple" />} />
+              <Route path="/studio/:id" element={<ProjectRedirect />} />
+              <Route path="/batch" element={<Moved to="/create" />} />
+              <Route path="/queue" element={<Moved to="/library" />} />
+              <Route path="/review" element={<Moved to="/library" />} />
+              <Route path="/products" element={<ProductList />} />
+              <Route path="/products/new" element={<ProductNew />} />
+              <Route
+                path="/products/:id"
+                element={
+                  <DetailFrame>
+                    <ProductDetail />
+                  </DetailFrame>
+                }
+              />
+              <Route
+                path="/products/:id/review"
+                element={
+                  <DetailFrame>
+                    <ProductReview />
+                  </DetailFrame>
+                }
+              />
+              {/* 资产库：项目出好的成片；数据组 = 投流看板（素材 / 商品 / 账户 / 效果对比）、数据导入、投放建议（含素材衰退） */}
+              <Route path="/library" element={<VideoList />} />
+              <Route
+                path="/library/data"
+                element={<Navigate to="/library/data/materials" replace />}
+              />
+              <Route
+                path="/library/data/materials"
+                element={
+                  <LaunchFrame>
+                    <DataBoard tab="materials" />
+                  </LaunchFrame>
+                }
+              />
+              <Route
+                path="/library/data/products"
+                element={
+                  <LaunchFrame>
+                    <DataBoard tab="products" />
+                  </LaunchFrame>
+                }
+              />
+              <Route
+                path="/library/data/accounts"
+                element={
+                  <LaunchFrame>
+                    <DataBoard tab="accounts" />
+                  </LaunchFrame>
+                }
+              />
+              <Route
+                path="/library/data/win"
+                element={
+                  <LaunchFrame>
+                    <DataBoard tab="win" />
+                  </LaunchFrame>
+                }
+              />
+              <Route
+                path="/library/data/import"
+                element={
+                  <LaunchFrame>
+                    <ImportPage />
+                  </LaunchFrame>
+                }
+              />
+              <Route
+                path="/library/data/suggestions"
+                element={
+                  <LaunchFrame>
+                    <Suggestions />
+                  </LaunchFrame>
+                }
+              />
+              {/* 以前的地址：跳到新位置（带上查询参数） */}
+              <Route path="/library/import" element={<Moved to="/library/data/import" />} />
+              <Route path="/library/win" element={<Moved to="/library/data/win" />} />
+              <Route
+                path="/library/tired"
+                element={<Moved to="/library/data/suggestions" extra="tab=tired" />}
+              />
+              <Route path="/library/:id" element={<VideoDetail />} />
+              {['assets', 'models', 'wardrobe', 'voices'].map(path => (
+                <Route key={path} path={'/' + path} element={<Moved to="/asset-library" />} />
+              ))}
+              <Route path="/references" element={<ReferenceList />} />
+              <Route
+                path="/references/:id"
+                element={
+                  <DetailFrame>
+                    <ReferenceDetail />
+                  </DetailFrame>
+                }
+              />
+              {/* 旧的参考片拆解页地址，跳到新的参考视频库 */}
+              <Route path="/reference" element={<Navigate to="/references" replace />} />
+              <Route path="/analytics" element={<Moved to="/library/data/materials" />} />
+              <Route path="/presets" element={<Moved to="/knowledge" />} />
+              <Route path="*" element={<Navigate to="/home" replace />} />
+            </Routes>
+          </Suspense>
+        </AppErrorBoundary>
+      </Shell>
+      </StudioTasksProvider>
       {toast && (
-        <div
-          role="status"
-          className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg flex items-center gap-2"
-        >
-          <ListChecks className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
+        <div className="gy-toast gy-new" role="status">
+          {toast}
         </div>
       )}
-    </div>
+      {createDialog}
+    </Workspace.Provider>
   );
+}
+/** 旧地址跳到新位置，保留查询参数 */
+function CampaignRedirect() {
+  return <Moved to={'/campaigns/' + encodeURIComponent(useParams().id!)} />;
+}
+
+function ProjectRedirect() {
+  return <Moved to={'/p/' + encodeURIComponent(useParams().id!)} />;
+}
+
+function Moved({ to, extra }: { to: string; extra?: string }) {
+  const { search } = useLocation();
+  const q = [search.replace(/^\?/, ''), extra].filter(Boolean).join('&');
+  return <Navigate to={q ? `${to}?${q}` : to} replace />;
 }

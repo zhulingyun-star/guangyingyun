@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+.workbench*
+backend/target/
+backend/data/
+*.env
+*.env.*
+!*.env.example
