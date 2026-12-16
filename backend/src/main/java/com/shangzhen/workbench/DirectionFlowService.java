@@ -82,7 +82,7 @@ public class DirectionFlowService {
         Map<String,Object> settings=new LinkedHashMap<>();
         settings.put("ratio",ratio(p));settings.put("resolution",resolution(p));
         settings.put("personaName",str(p.config().get("personaName")));settings.put("personaId",str(p.config().get("personaId")));
-        settings.put("duration",planDuration(p));settings.put("facts",p.facts());settings.put("approach","");
+        settings.put("duration",planDuration(p));settings.put("facts",p.facts());settings.put("approach",str(p.config().get("creativeBrief")));
         if(mode(p).equals("ONE_CLICK")) settings.put("oneClick",oneClick(p));
         out.put("settings",settings);
         Map<String,Object> product=flow.productInfo(client,p,assets);
@@ -190,7 +190,7 @@ public class DirectionFlowService {
 
     // ---------- 方向 ----------
     /** 写方向用的商品资料：名称、事实、分析、商品理解、人群 */
-    private record Material(String name,String facts,Object report,Map<String,List<String>> understanding,List<ProductLibraryService.Persona> personas,boolean hasPrice) {}
+    private record Material(String name,String facts,String brief,Object report,Map<String,List<String>> understanding,List<ProductLibraryService.Persona> personas,boolean hasPrice) {}
     @SuppressWarnings("unchecked")
     private Material material(String client,Project p){
         String anchor=anchorOf(p);Map<String,Object> a=analysis.get(client,anchor);
@@ -198,14 +198,14 @@ public class DirectionFlowService {
         Map<String,List<String>> understanding=u.get("understanding") instanceof Map<?,?> m?(Map<String,List<String>>)m:Map.of();
         List<ProductLibraryService.Persona> personas=u.get("personas") instanceof List<?> l?l.stream().filter(ProductLibraryService.Persona.class::isInstance).map(ProductLibraryService.Persona.class::cast).toList():List.of();
         Object report=a.getOrDefault("report",Map.of());
-        return new Material(str(p.config().get("productName")),p.facts(),report,understanding,personas,a.get("report")!=null&&hasPrice(s.write(report)));
+        return new Material(str(p.config().get("productName")),p.facts(),str(p.config().get("creativeBrief")),report,understanding,personas,a.get("report")!=null&&hasPrice(s.write(report)));
     }
     private static ProductLibraryService.Persona persona(Material m,String name){return m.personas().stream().filter(x->x.name().equals(name)).findFirst().orElse(null);}
     /** 写 count 套方向：有文字模型走 AI，没有就按商品理解拼本地模板 */
     private List<Direction> write(Material m,String personaName,int duration,int count,int offset,List<String> avoidTitles,OneClick oc){
         if(!ai.enabled()) return local(m,personaName,duration,count,offset,oc);
         Map<String,Object> input=new LinkedHashMap<>();
-        input.put("product",m.name());input.put("facts",m.facts());input.put("analysis",m.report());input.put("understanding",m.understanding());
+        input.put("product",m.name());input.put("facts",m.facts());input.put("creativeBrief",m.brief());input.put("analysis",m.report());input.put("understanding",m.understanding());
         ProductLibraryService.Persona pr=persona(m,personaName);
         input.put("persona",pr==null?(personaName.isBlank()?"从商品的人群里挑最合适的一个":personaName):pr);
         input.put("personas",m.personas().stream().map(ProductLibraryService.Persona::name).toList());
@@ -375,7 +375,7 @@ public class DirectionFlowService {
         List<StoryShot> shots=new ArrayList<>();String source;
         if(ai.enabled()){
             Map<String,Object> input=new LinkedHashMap<>();
-            input.put("product",m.name());input.put("facts",m.facts());input.put("analysis",m.report());input.put("understanding",m.understanding());
+            input.put("product",m.name());input.put("facts",m.facts());input.put("creativeBrief",m.brief());input.put("analysis",m.report());input.put("understanding",m.understanding());
             input.put("direction",d);input.put("slots",slots.stream().map(x->Map.of("start",x[0],"end",x[1],"task",x[2])).toList());
             if(oc!=null){if(oc.src().equals("copy")) input.put("copy",oc.copy());if(!oc.creative().isBlank()) input.put("creative",oc.creative());}
             input.put("closing",Closing.rule(Closing.of(p)));

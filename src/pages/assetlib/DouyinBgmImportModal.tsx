@@ -146,7 +146,7 @@ export default function DouyinBgmImportModal({
             取消
           </Btn>
           <Btn variant="primary" busy={saving} onClick={() => void handleSubmit()}>
-            解析并入库 BGM
+            保存音乐收藏
           </Btn>
         </>
       }
@@ -255,7 +255,7 @@ export default function DouyinBgmImportModal({
           }}
         >
           <Music2 size={13} aria-hidden="true" />
-          <span>入库后将永久沉淀至「资产库 · BGM 库」，全团队在所有创作模式均可直接选用。</span>
+          <span>仅保存音乐名称与来源信息。如需使用音频，请上传已获授权的文件。</span>
         </div>
       </div>
     </Dialog>

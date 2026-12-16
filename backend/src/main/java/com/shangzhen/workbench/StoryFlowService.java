@@ -196,7 +196,7 @@ public class StoryFlowService {
         Map<String,Object> settings=new LinkedHashMap<>();
         settings.put("ratio",ratio(p));settings.put("resolution",resolution(p));
         settings.put("personaName",str(p.config().get("personaName")));settings.put("personaId",str(p.config().get("personaId")));
-        settings.put("approach","");settings.put("facts",p.facts());settings.put("duration",sr==null?15:sr.data().duration());
+        settings.put("approach",str(p.config().get("creativeBrief")));settings.put("facts",p.facts());settings.put("duration",sr==null?15:sr.data().duration());
         out.put("settings",settings);
         Map<String,Object> setup=new LinkedHashMap<>();
         setup.put("references",refCards(client,p));setup.put("promo",promo(p));setup.put("clean",clean(p));setup.put("imageLabels",labels(p));
@@ -276,7 +276,7 @@ public class StoryFlowService {
     /** 商品资料只给已核对的商品事实和商品理解（不给原始分析里的待验证内容），外加人群和不能夸大的说法 */
     private Map<String,Object> context(Project p,Material m){
         Map<String,Object> in=new LinkedHashMap<>();
-        in.put("product",m.name());in.put("facts",m.facts());in.put("understanding",m.understanding());
+        in.put("product",m.name());in.put("facts",m.facts());in.put("creativeBrief",str(p.config().get("creativeBrief")));in.put("understanding",m.understanding());
         String persona=str(p.config().get("personaName"));
         ProductLibraryService.Persona pr=m.personas().stream().filter(x->x.name().equals(persona)).findFirst().orElse(null);
         in.put("persona",pr!=null?pr:persona.isBlank()?"没指定，按商品的人群挑最合适的":persona);

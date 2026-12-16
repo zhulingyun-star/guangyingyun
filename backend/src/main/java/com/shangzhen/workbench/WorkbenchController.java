@@ -40,7 +40,7 @@ public class WorkbenchController {
     public record Variants(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=3) List<@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=80) String> scenes) {}
     @PostMapping("/clients/{c}/projects/{id}/variants") List<Project> variants(Principal u,@PathVariable String c,@PathVariable String id,@Valid @RequestBody Variants p) {s.access(c,u.getName());return projects.variants(c,id,u.getName(),p.scenes());}
     @GetMapping("/clients/{c}/assets") List<Asset> assets(Principal u,@PathVariable String c) {s.access(c,u.getName());return s.db.query("SELECT * FROM assets WHERE client_id=? ORDER BY created_at DESC",s.assets,c);}
-    @PostMapping("/clients/{c}/assets") Asset upload(Principal u,@PathVariable String c,@RequestParam(defaultValue="PRODUCT") String kind,@RequestParam(defaultValue="") String sku,@RequestParam(defaultValue="") String tags,@RequestParam(defaultValue="") String productName,@RequestParam(defaultValue="") String productGroupId,@RequestParam MultipartFile file) throws IOException {
+    @PostMapping(value="/clients/{c}/assets",consumes="multipart/form-data") Asset upload(Principal u,@PathVariable String c,@RequestParam(defaultValue="PRODUCT") String kind,@RequestParam(defaultValue="") String sku,@RequestParam(defaultValue="") String tags,@RequestParam(defaultValue="") String productName,@RequestParam(defaultValue="") String productGroupId,@RequestParam MultipartFile file) throws IOException {
         s.access(c,u.getName());return media.upload(c,u.getName(),kind,sku,tags,productName,productGroupId,file);
     }
     public record ProductInput(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=100) String productName,@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(max=100) String sku) {}
@@ -56,7 +56,11 @@ public class WorkbenchController {
         s.db.update("UPDATE assets SET name=?,kind=?,sku=?,tags=?,metadata=? WHERE id=?",p.name(),p.kind(),Objects.toString(p.sku(),""),Objects.toString(p.tags(),""),s.write(p.metadata()),id);return s.asset(c,id);
     }
     @GetMapping("/clients/{c}/assets/{id}/file") ResponseEntity<Resource> assetFile(Principal u,@PathVariable String c,@PathVariable String id,@RequestParam(defaultValue="false") boolean download) throws IOException {
-        s.access(c,u.getName());Asset asset=s.asset(c,id);return media.file(media.assetPath(c,id),asset.mime(),asset.name(),download);
+        s.access(c,u.getName());Asset asset=s.asset(c,id);if ("application/json".equals(asset.mime())) {
+            var bytes = s.write(asset.metadata()).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(new org.springframework.core.io.ByteArrayResource(bytes));
+        }
+        return media.file(media.assetPath(c,id),asset.mime(),asset.name(),download);
     }
     @GetMapping("/clients/{c}/jobs") List<Job> jobs(Principal u,@PathVariable String c) {s.access(c,u.getName());return s.db.query("SELECT * FROM jobs WHERE client_id=? ORDER BY created_at DESC",s.jobs,c);}
     @PostMapping("/clients/{c}/jobs") List<Job> submit(Principal u,@PathVariable String c,@Valid @RequestBody Submit p) {s.access(c,u.getName());return projects.submit(c,u.getName(),p);}

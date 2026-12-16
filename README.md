@@ -1,6 +1,6 @@
 # 光影云极光版联调说明
 
-本地分支 integration/spring-api。前端取自 guangyingyun 的 7e5c7cd，后端以 AI-saas 的 dc7f57f 为基准。保留新版登录页、极光首页、四种创作入口和活动项目界面。原入口实际加载 ai-saas-source/fronted/src，本版移到根目录 src。旧工作台、源码审查看板、Express 模拟服务和旧页面路由已移除。com.shangzhen.workbench 是现用 Spring 服务的 Java 命名空间。
+前端取自 guangyingyun 的 7e5c7cd，后端以 AI-saas 的 dc7f57f 为基准。保留新版登录页、极光首页、四种创作入口和活动项目界面。原入口实际加载 ai-saas-source/fronted/src，本版移到根目录 src。旧工作台、源码审查看板、Express 模拟服务和旧页面路由已移除。com.shangzhen.workbench 是现用 Spring 服务的 Java 命名空间。
 
 ## 本地启动
 
@@ -37,4 +37,28 @@ npm run dev
 
 ## 复验
 
-根目录运行 npm run lint 和 npm run build。进入 backend 运行 mvn package。测试依赖 demo-data/media，未附带旧数据库。最后一次 Maven 报告共 146 项，123 项通过，23 项跳过，失败和错误均为 0。浏览器在隔离的内存数据库上验证登录、客户空间写入回读和 16 个页面地址，未逐个执行所有业务按钮。
+根目录运行 npm run lint 和 npm run build。进入 backend 运行 mvn package。测试依赖 demo-data/media，未附带旧数据库。在 H2 和两个隔离的 PostgreSQL 16 实例上，Maven 共运行 148 项，全部通过。未配置 PostgreSQL 时有 24 项自动跳过。PG_APP_URL 用于业务测试，PG_MIGRATION_URL 必须指向专用的空测试库，迁移测试会清空该库。两者使用 PG_USER 和 PG_PASSWORD。浏览器验证了登录、工作空间读写、表格导入两条 SKU、补图、专业项目创建、活动工作台回查任务和 16 个页面地址。
+
+## 容器部署
+
+需要 Docker Compose 2.24 或更新版本。进入 deploy，按 .env.example 在本地设置 .env 或进程环境变量。DATABASE_PASSWORD 和 ADMIN_PASSWORD 使用不同的随机值，管理员密码至少 12 位。不要提交凭据。然后在 deploy 目录执行以下命令。
+
+~~~sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+~~~
+
+默认地址为 http://127.0.0.1:8088/home 。PostgreSQL 和媒体文件使用独立卷，数据库和后端端口不对外映射。公网访问前请在外层代理配置 HTTPS，启用 COOKIE_SECURE=true。容器配置在本次开发环境中未实际启动。
+
+Compose 默认激活 upstream 配置，文本仍为 local，视频调用关闭。非容器启动时如使用下列变量，请显式设置 SPRING_PROFILES_ACTIVE=upstream。接入前核对供应商的接口、授权和价格。
+
+- 文本使用 AI_MODE=openai、AI_BASE_URL、AI_MODEL、AI_API_KEY。
+- 视频使用 VIDEO_API_ENABLED、VIDEO_API_BASE_URL、VIDEO_API_MODEL、VIDEO_API_KEY、VIDEO_API_SIZE。
+- 私有对象存储可通过 deploy/oss.env 提供 OSS_BUCKET、OSS_ENDPOINT、OSS_ACCESS_KEY_ID、OSS_ACCESS_KEY_SECRET。
+
+## 新版接口的实际行为
+
+- 首页助手读取客户空间数据。创意提问可带入专业项目，核对商品后在项目内生成方向。创作要求和商品事实分开存储。未配置外部模型时，部分流程仅能使用本地模板。
+- 支持 CSV、TSV 和从飞书复制粘贴的表格。每批最多 300 行，重复款号或错误数据会回滚整批。导入后在商品详情补充图片。没有飞书定时同步或自动拆解任意文案。
+- 人像、品牌 IP 的文字设定和音乐收藏按档案保存，音乐链接不会下载音频。上传真实文件仍使用 multipart/form-data。

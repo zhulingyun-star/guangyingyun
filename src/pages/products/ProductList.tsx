@@ -375,7 +375,7 @@ export default function ProductList() {
             </button>
             <button type="button" className="btn-outline" onClick={() => setImportOpen(true)}>
               <I n="upload" size="sm" />
-              <span>飞书同步 / 批量导入</span>
+              <span>批量导入商品</span>
             </button>
             <button type="button" className="btn-dark" onClick={() => navigate(newLink)}>
               <I n="plus" size="sm" />

@@ -38,11 +38,24 @@ class CampaignDataTest {
         String url=base+"/gy-campaigns";
         String id=json(call(post(url),Map.of("name","春季","period","三月","description","","status","ACTIVE","productAnchorIds",List.of(shoe))).andExpect(status().isOk())).path("id").asText();
         call(put(url+"/"+id+"/products"),Map.of("productAnchorIds",List.of(Store.id()))).andExpect(status().isBadRequest());
-        String linked=json(call(post(base+"/project-library/projects"),Map.of("campaignId",id,"mode","FRAMEWORK","productAnchorId",shoe,"ratio","9:16","resolution","720p","facts","灰白拼色网眼鞋面","factsConfirmed",true)).andExpect(status().isOk())).path("id").asText();
+        String linked=json(call(post(base+"/project-library/projects"),Map.of("creativeBrief","突出轻便","campaignId",id,"mode","FRAMEWORK","productAnchorId",shoe,"ratio","9:16","resolution","720p","facts","灰白拼色网眼鞋面","factsConfirmed",true)).andExpect(status().isOk())).path("id").asText();
         call(get(url),null).andExpect(jsonPath("$.campaigns[0].skuCount").value(1));
         call(get(url+"/"+id),null).andExpect(jsonPath("$.tasks[0].id").value(linked)).andExpect(jsonPath("$.taskCount").value(1));
         call(delete(url+"/"+id),null).andExpect(status().isNoContent());
-        call(get(base+"/projects/"+linked+"/flow"),null).andExpect(status().isOk());
+        call(get(base+"/projects/"+linked+"/flow"),null).andExpect(status().isOk()).andExpect(jsonPath("$.settings.approach").value("突出轻便"));
+    }
+    @Test void catalogImportIsAtomicAndProfilesAreReadable() throws Exception {
+        String url=base+"/product-library/import";
+        var row=Map.of("productName","灰鞋","spuCode","grey","spec","42","sku","grey-42");
+        var result=json(call(post(url),Map.of("source","csv","rows",List.of(row))).andExpect(status().isOk()));
+        String id=result.path("items").get(0).path("anchorId").asText();
+        call(get(base+"/product-groups/"+id+"/spec"),null).andExpect(jsonPath("$.spec.skus[0].sku").value("grey-42"));
+        call(get(base+"/product-library"),null).andExpect(status().isOk());
+        var other=Map.of("productName","红鞋","spuCode","red","sku","red-42");
+        call(post(url),Map.of("source","csv","rows",List.of(other,row))).andExpect(status().isBadRequest());
+        assertThat(s.db.queryForObject("SELECT COUNT(*) FROM assets WHERE client_id=? AND sku='red'",Integer.class,client)).isZero();
+        var profile=json(call(post(base+"/assets"),Map.of("kind","MODEL","name","模特","metadata",Map.of("style","复古"))).andExpect(status().isOk()));
+        call(get(base+"/assets/"+profile.path("id").asText()+"/file"),null).andExpect(jsonPath("$.style").value("复古"));
     }
     @BeforeEach void setup() throws Exception {
         client=Store.id();shoe=Store.id();base="/api/clients/"+client;no=0;tag=Long.toString(System.nanoTime(),36);

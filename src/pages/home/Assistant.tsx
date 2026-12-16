@@ -72,6 +72,8 @@ interface CreativeDirection {
 }
 
 interface Msg {
+  brief?: string;
+  productId?: string;
   id: string;
   role: 'user' | 'assistant';
   agentMode?: AgentMode;
@@ -286,7 +288,7 @@ export default function Assistant({
         agentMode: useMode,
         text:
           useMode === 'creative'
-            ? '正在结合商品卖点与爆款逻辑，为你构思营销创意方向…'
+            ? '正在检索可用于创作的商品和投放记录…'
             : '正在检索当前客户空间的商品、项目与投放数据…',
         hits: [],
       },
@@ -311,6 +313,8 @@ export default function Assistant({
             ? {
                 ...x,
                 text: r.summary,
+                brief: useMode === 'creative' ? t : undefined,
+                productId: !overrideText && pickedCatalog.length === 1 ? pickedCatalog[0].anchorId : undefined,
                 hits: r.hits ?? [],
                 table: r.table,
                 directions: r.directions,
@@ -401,6 +405,14 @@ export default function Assistant({
                       </span>
                     </div>
                     <p>{m.text}</p>
+                    {m.brief && (
+                      <div className="ai-actions">
+                        <Link className="ai-chip" to={'/p/new?mode=pro' + (m.productId ? '&product=' + encodeURIComponent(m.productId) : '')}
+                          state={{studio:{approach:m.brief,ratio:'9:16',resolution:'720p',family:'seedance-2.5'}}}>
+                          带入创作要求，核对商品后生成方向 ›
+                        </Link>
+                      </div>
+                    )}
                     {m.directions && m.directions.length > 0 && (
                       <div
                         style={{

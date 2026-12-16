@@ -245,6 +245,10 @@ public class ProjectFlowService {
     // ---------- 新建 ----------
     @Transactional
     public Map<String,Object> create(String client,String user,CreateInput in){
+        return create(client,user,in,null);
+    }
+    @Transactional
+    public Map<String,Object> create(String client,String user,CreateInput in,String creativeBrief){
         String mode=Objects.toString(in.mode(),"");
         if(!MODES.containsKey(mode)) throw Store.bad("创作方式只能选视频二创、框架模式、一键成片或故事");
         String ratio=pick(in.ratio(),RATIOS,"画幅只能选竖屏 9:16 或横屏 16:9"),resolution=pick(in.resolution(),RESOLUTIONS,"分辨率只能选 480p、720p 或 1080p");
@@ -271,6 +275,11 @@ public class ProjectFlowService {
         String family=in.videoFamily()==null||in.videoFamily().isBlank()?VideoModels.DEFAULT:in.videoFamily();
         if(!VideoModels.valid(family)) throw Store.bad("出片模型只能选 Seedance 2.5 或 Happy Wan");
         config.put("videoFamily",family);
+        if(creativeBrief!=null && !creativeBrief.isBlank()){
+            boolean remake = "REMAKE".equals(mode);
+            if(remake && creativeBrief.length()>1500) throw Store.bad("复刻创意最多 1500 字");
+            config.put(remake ? "remakeApproach" : "creativeBrief",creativeBrief.trim());
+        }
         int duration=15;String format="电商短视频";
         if(mode.equals("REMAKE")){
             Asset ref=reference(client,in.referenceAssetId());
