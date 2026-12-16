@@ -551,7 +551,7 @@
 .view-projects .filter-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .view-projects .filter-rows { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .view-projects .filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.view-projects .filter-label { width: 44px; flex-shrink: 0; font-size: var(--fs-th); color: var(--design-text-muted); }
+.view-projects .filter-label { min-width: 44px; width: auto; white-space: nowrap; flex-shrink: 0; font-size: var(--fs-th); color: var(--design-text-muted); }
 .view-projects .fp {
   height: 28px; padding: 0 12px;
   display: inline-flex; align-items: center; gap: 5px;

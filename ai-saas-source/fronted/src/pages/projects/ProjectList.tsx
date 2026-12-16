@@ -452,12 +452,6 @@ export default function ProjectList() {
                 </label>
               </div>
 
-              <div className="cmp-banner" style={{ marginBottom: 14 }}>
-                <span>
-                  每个活动项目对应一场商家营销节点（如双十二大促），可同时引入多个 SKU、发起多种创作模式，所有成片统一沉淀在活动项目内并支持一键归入公共资产库。
-                </span>
-              </div>
-
               {campQuery.isPending ? (
                 <p className="muted">正在加载活动项目…</p>
               ) : campQuery.error ? (
@@ -478,8 +472,9 @@ export default function ProjectList() {
                   <section className="cmp-grid" aria-label="活动项目列表">
                     {filteredCampaigns.map((c) => {
                       const skuTitles = c.products.map((p) => `${p.name} (${p.sku})`).join(' / ');
-                      const frames = [0, 1, 2].map((i) => c.products[i] ?? null);
-                      const extraSku = Math.max(0, c.products.length - 3);
+                      const coverProducts = c.products.filter((p) => Boolean(p.coverId));
+                      const frames = coverProducts.slice(0, 3);
+                      const extraSku = Math.max(0, coverProducts.length - 3);
                       return (
                         <article
                           key={c.id}
@@ -495,15 +490,8 @@ export default function ProjectList() {
                               aria-hidden="true"
                             >
                               {frames.map((p, idx) => (
-                                <span
-                                  key={p ? p.anchorId : `empty-${idx}`}
-                                  className={`cmp-frame${p?.coverId ? '' : ' is-empty'}`}
-                                >
-                                  {p?.coverId ? (
-                                    <img src={fileUrl(client.id, p.coverId)} alt="" loading="lazy" />
-                                  ) : (
-                                    <i />
-                                  )}
+                                <span key={p.anchorId} className="cmp-frame">
+                                  <img src={fileUrl(client.id, p.coverId!)} alt="" loading="lazy" />
                                   {idx === 2 && extraSku > 0 && (
                                     <em className="cmp-frame-more num">+{extraSku}</em>
                                   )}

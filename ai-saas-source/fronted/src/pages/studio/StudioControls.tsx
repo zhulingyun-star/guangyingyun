@@ -17,7 +17,7 @@ export const VIDEO_MODELS: VideoModelOption[] = [
     name: 'Seedance 2.5',
     maxSec: 30,
     summary: '≤30s · 极速高转化',
-    detail: '画面响应快、动作自然，适合 10–30s 爆量带货与高频测品',
+    detail: '画面响应快、动作自然，适合 3–30s 爆量带货与高频测品',
   },
   {
     id: 'happy-wan',
@@ -106,11 +106,13 @@ export function ModelDropdown({
   );
 }
 
-const SLIDER_MIN = 10;
+const SLIDER_MIN = 3;
 const SLIDER_MAX = 45;
-const TICKS = [10, 15, 20, 30, 45];
+const TICKS = [3, 10, 15, 20, 30, 45];
 
 export function estimateShotsFor(duration: number): number {
+  if (duration <= 5) return 1;
+  if (duration <= 9) return 2;
   if (duration <= 15) return 3;
   if (duration <= 25) return 4;
   if (duration <= 35) return 5;

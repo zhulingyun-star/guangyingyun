@@ -1,5 +1,13 @@
 import GySelect from './gy/Select';
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, post, resetCsrf, friendlyError } from './api';
@@ -7,14 +15,20 @@ import { Workspace, Loading, ErrorState, Modal, Field } from './components/UI';
 import type { Client } from './types';
 import { categories } from './types';
 import Shell, { Legacy } from './gy/Shell';
+import { StudioTasksProvider } from './pages/studio/StudioTasksContext';
 
 class AppErrorBoundary extends Component<
-  { children: ReactNode; onGoHome: () => void },
+  { children: ReactNode; onGoHome: () => void; resetKey?: string },
   { error: Error | null }
 > {
   state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
   }
   render() {
     if (!this.state.error) return this.props.children;
@@ -56,55 +70,112 @@ class AppErrorBoundary extends Component<
 }
 import DetailFrame from './components/DetailFrame';
 import Login from './pages/login/Login';
+import Home from './pages/home/Home';
 import type { Me } from './pages/team/data';
+
+const LAZY_RELOAD_KEY = 'gy-lazy-reload-ts';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('Outdated Optimize Dep')
+  );
+}
+
+/**
+ * 带自动重试与陈旧依赖自愈的懒加载封装：
+ * 解决开发代理瞬断或 Vite 依赖重编译导致的 dynamic import 偶发失败，避免 React.lazy 永久缓存异常。
+ */
+function lazyWithRetry<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const mod = await loader();
+        try {
+          sessionStorage.removeItem(LAZY_RELOAD_KEY);
+        } catch {
+          /* ignore storage errors */
+        }
+        return mod;
+      } catch (err) {
+        lastError = err;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        }
+      }
+    }
+    if (isChunkLoadError(lastError)) {
+      try {
+        const prev = Number(sessionStorage.getItem(LAZY_RELOAD_KEY) || '0');
+        if (!prev || Date.now() - prev > 15_000) {
+          sessionStorage.setItem(LAZY_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      } catch {
+        /* ignore storage errors */
+      }
+    }
+    throw lastError;
+  });
+}
+
 // 各页面按需加载：首屏只下载外壳和当前页面，不再一次下载全部页面
-const Campaigns = lazy(() => import('./pages/Campaigns'));
-const CampaignDetail = lazy(() =>
+const Campaigns = lazyWithRetry(() => import('./pages/Campaigns'));
+const CampaignDetail = lazyWithRetry(() =>
   import('./pages/Campaigns').then((m) => ({ default: m.CampaignDetail })),
 );
-const ContentHome = lazy(() => import('./pages/Content').then((m) => ({ default: m.ContentHome })));
-const Gallery = lazy(() => import('./pages/Content').then((m) => ({ default: m.Gallery })));
-const Team = lazy(() => import('./pages/Content').then((m) => ({ default: m.Team })));
-const Studio = lazy(() => import('./pages/Studio'));
-const Assets = lazy(() => import('./pages/Assets'));
-const Queue = lazy(() => import('./pages/Queue'));
-const Batch = lazy(() => import('./pages/Batch'));
-const Presets = lazy(() => import('./pages/Presets'));
-const Analytics = lazy(() => import('./pages/Analytics'));
-const VideoRemake = lazy(() => import('./pages/VideoRemake'));
-const ProjectEcommerceStart = lazy(() => import('./pages/ProjectEcommerceStart'));
-const ProductList = lazy(() => import('./pages/products/ProductList'));
-const ProductNew = lazy(() => import('./pages/products/ProductNew'));
-const ProductDetail = lazy(() => import('./pages/products/ProductDetail'));
-const ProductReview = lazy(() => import('./pages/products/ProductReview'));
-const ReferenceList = lazy(() => import('./pages/references/ReferenceList'));
-const ReferenceDetail = lazy(() => import('./pages/references/ReferenceDetail'));
-const ProjectList = lazy(() => import('./pages/projects/ProjectList'));
-const CampaignWorkspace = lazy(() => import('./pages/projects/CampaignWorkspace'));
-const Home = lazy(() => import('./pages/home/Home'));
-const Dialogue = lazy(() => import('./pages/create/Dialogue'));
-const DirectStudio = lazy(() => import('./pages/studio/DirectStudio'));
-const AssetLibrary = lazy(() => import('./pages/assetlib/AssetLibrary'));
-const Knowledge = lazy(() => import('./pages/knowledge/Knowledge'));
-const Billing = lazy(() => import('./pages/billing/Billing'));
-const ProjectNew = lazy(() => import('./pages/projects/ProjectNew'));
-const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'));
-const VideoList = lazy(() => import('./pages/library/VideoList'));
-const VideoDetail = lazy(() => import('./pages/library/VideoDetail'));
-const ImportPage = lazy(() => import('./pages/library/ImportPage'));
-const DataBoard = lazy(() => import('./pages/library/DataBoard'));
-const LaunchFrame = lazy(() => import('./pages/library/LaunchFrame'));
-const Suggestions = lazy(() => import('./pages/library/Suggestions'));
-const Members = lazy(() => import('./pages/team/Members'));
-const SubTeams = lazy(() => import('./pages/team/SubTeams'));
-const TeamFrame = lazy(() => import('./pages/team/TeamFrame'));
-const MemberNew = lazy(() => import('./pages/team/MemberNew'));
-const Roles = lazy(() => import('./pages/team/Roles'));
-const Workload = lazy(() => import('./pages/team/Workload'));
+const ContentHome = lazyWithRetry(() =>
+  import('./pages/Content').then((m) => ({ default: m.ContentHome })),
+);
+const Gallery = lazyWithRetry(() => import('./pages/Content').then((m) => ({ default: m.Gallery })));
+const Team = lazyWithRetry(() => import('./pages/Content').then((m) => ({ default: m.Team })));
+const Studio = lazyWithRetry(() => import('./pages/Studio'));
+const Assets = lazyWithRetry(() => import('./pages/Assets'));
+const Queue = lazyWithRetry(() => import('./pages/Queue'));
+const Batch = lazyWithRetry(() => import('./pages/Batch'));
+const Presets = lazyWithRetry(() => import('./pages/Presets'));
+const Analytics = lazyWithRetry(() => import('./pages/Analytics'));
+const VideoRemake = lazyWithRetry(() => import('./pages/VideoRemake'));
+const ProjectEcommerceStart = lazyWithRetry(() => import('./pages/ProjectEcommerceStart'));
+const ProductList = lazyWithRetry(() => import('./pages/products/ProductList'));
+const ProductNew = lazyWithRetry(() => import('./pages/products/ProductNew'));
+const ProductDetail = lazyWithRetry(() => import('./pages/products/ProductDetail'));
+const ProductReview = lazyWithRetry(() => import('./pages/products/ProductReview'));
+const ReferenceList = lazyWithRetry(() => import('./pages/references/ReferenceList'));
+const ReferenceDetail = lazyWithRetry(() => import('./pages/references/ReferenceDetail'));
+const ProjectList = lazyWithRetry(() => import('./pages/projects/ProjectList'));
+const CampaignWorkspace = lazyWithRetry(() => import('./pages/projects/CampaignWorkspace'));
+const Dialogue = lazyWithRetry(() => import('./pages/create/Dialogue'));
+const DirectStudio = lazyWithRetry(() => import('./pages/studio/DirectStudio'));
+const AssetLibrary = lazyWithRetry(() => import('./pages/assetlib/AssetLibrary'));
+const Knowledge = lazyWithRetry(() => import('./pages/knowledge/Knowledge'));
+const Billing = lazyWithRetry(() => import('./pages/billing/Billing'));
+const ProjectNew = lazyWithRetry(() => import('./pages/projects/ProjectNew'));
+const ProjectDetail = lazyWithRetry(() => import('./pages/projects/ProjectDetail'));
+const VideoList = lazyWithRetry(() => import('./pages/library/VideoList'));
+const VideoDetail = lazyWithRetry(() => import('./pages/library/VideoDetail'));
+const ImportPage = lazyWithRetry(() => import('./pages/library/ImportPage'));
+const DataBoard = lazyWithRetry(() => import('./pages/library/DataBoard'));
+const LaunchFrame = lazyWithRetry(() => import('./pages/library/LaunchFrame'));
+const Suggestions = lazyWithRetry(() => import('./pages/library/Suggestions'));
+const Members = lazyWithRetry(() => import('./pages/team/Members'));
+const SubTeams = lazyWithRetry(() => import('./pages/team/SubTeams'));
+const TeamFrame = lazyWithRetry(() => import('./pages/team/TeamFrame'));
+const MemberNew = lazyWithRetry(() => import('./pages/team/MemberNew'));
+const Roles = lazyWithRetry(() => import('./pages/team/Roles'));
+const Workload = lazyWithRetry(() => import('./pages/team/Workload'));
 
 export default function App() {
   const cache = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const me = useQuery({
     queryKey: ['me'],
     queryFn: () => request<Me>('/auth/me').then((m) => m ?? null),
@@ -224,6 +295,7 @@ export default function App() {
         },
       }}
     >
+      <StudioTasksProvider>
       <Shell
         client={client}
         clients={clients.data ?? []}
@@ -250,7 +322,7 @@ export default function App() {
           me.refetch();
         }}
       >
-        <AppErrorBoundary onGoHome={() => navigate('/home')}>
+        <AppErrorBoundary onGoHome={() => navigate('/home')} resetKey={location.pathname}>
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/home" element={<Home />} />
@@ -428,6 +500,7 @@ export default function App() {
           </Suspense>
         </AppErrorBoundary>
       </Shell>
+      </StudioTasksProvider>
       {toast && (
         <div className="gy-toast gy-new" role="status">
           {toast}

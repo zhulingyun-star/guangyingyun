@@ -148,15 +148,13 @@
   min-width: 0;
 }
 
-/* 3 联胶片拼贴图（3 × 36×50px，体现多商品/多成片项目容器感） */
+/* 固定 3 图宽度的透明对齐槽（最多展示 3 张实图，缺图时不渲染占位框且右侧文案严格齐平） */
 .cmp-filmstrip {
-  display: grid;
-  grid-template-columns: repeat(3, 36px);
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-  background: rgba(15, 15, 36, 0.04);
-  border: 1px solid rgba(15, 15, 36, 0.07);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 116px;
+  min-height: 50px;
   flex-shrink: 0;
 }
 
@@ -167,6 +165,8 @@
   border-radius: 6px;
   overflow: hidden;
   background: #eceef2;
+  border: 1px solid rgba(15, 15, 36, 0.08);
+  flex-shrink: 0;
   display: block;
 }
 
@@ -175,23 +175,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-.cmp-frame.is-empty {
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px dashed rgba(15, 15, 36, 0.14);
-}
-
-.cmp-frame.is-empty i {
-  display: block;
-  width: 10px;
-  height: 2px;
-  background: rgba(15, 15, 36, 0.16);
-  border-radius: 2px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
 }
 
 .cmp-frame-more {

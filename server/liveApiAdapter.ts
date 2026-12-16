@@ -4181,6 +4181,8 @@ export function createLiveApiRouter() {
     duration: number;
     ratio: string;
     promptText: string;
+    promptSource?: 'user' | 'ai' | 'empty';
+    productKnowledge?: string;
     channel: string;
     styleTone: string;
     shootStyle: string;
@@ -4264,12 +4266,30 @@ export function createLiveApiRouter() {
       ...assets.filter((a) => a.clientId === cid && a.kind === 'PRODUCT' && !productPool.includes(a.id)).slice(0, 4).map((a) => a.id),
     ];
 
-    const shotCount = duration <= 15 ? 3 : duration <= 25 ? 4 : duration <= 35 ? 5 : 6;
-    const step = Math.max(3, Math.floor(duration / shotCount));
+    const shotCount =
+      duration <= 5 ? 1 : duration <= 9 ? 2 : duration <= 15 ? 3 : duration <= 25 ? 4 : duration <= 35 ? 5 : 6;
+    const step = Math.max(1, Math.floor(duration / shotCount));
     const ruleSummary = selectedRules.length ? selectedRules.map((r) => `【${r.name}】`).join(' ') : '品牌默认转化节奏';
     const memeSnippet = selectedMemes.length ? `自然融入热梗「${selectedMemes[0].name}」` : '';
     const refText = refAsset ? `对标参考片「${refAsset.name}」` : localFolderNote ? `参考${localFolderNote}` : '';
-    const corePoint = promptText || `突出「${prodName}」核心质感与上身实测表现`;
+    const gid = String(prodAsset.metadata?.productGroupId || prodAsset.metadata?.groupId || prodAsset.id);
+    const storedSpec = productSpecs[gid] as
+      | { material?: string; intro?: string; points?: string[]; painScene?: string }
+      | undefined;
+    const fallbackSpecFacts = [
+      storedSpec?.intro,
+      storedSpec?.material ? `材质：${storedSpec.material}` : '',
+      storedSpec?.points?.length ? `卖点：${storedSpec.points.slice(0, 3).join('、')}` : '',
+      storedSpec?.painScene ? `场景：${storedSpec.painScene}` : '',
+    ]
+      .filter(Boolean)
+      .join('；');
+    const resolvedProductKnowledge = (opts.productKnowledge || '').trim() || fallbackSpecFacts;
+    const isUserDirect = Boolean(promptText) && opts.promptSource !== 'ai';
+    // 三级优先级：1.用户输入 > 2.商品库解析知识 > 3.AI创意方向
+    const corePoint = isUserDirect
+      ? promptText
+      : resolvedProductKnowledge || promptText || `突出「${prodName}」核心质感与上身实测表现`;
     const ratioDesc =
       ratio === '9:16'
         ? '9:16 抖音竖屏'
@@ -4489,6 +4509,11 @@ export function createLiveApiRouter() {
 
     const headerLines = [
       `【全局导演提示词】产品：${prodName}｜规格：${ratio} · ${duration}s · ${channel} · ${shootStyleText}`,
+      isUserDirect ? `【1·用户核心创意（最高优先）】${promptText}` : '',
+      resolvedProductKnowledge
+        ? `【${isUserDirect ? '2' : '1'}·商品库解析知识】${resolvedProductKnowledge}`
+        : '',
+      !isUserDirect && promptText ? `【2·灵感乍现（AI 创意方向）】${promptText}` : '',
       brandExclusiveOnly
         ? '【品牌独占出镜护栏：已开启】严禁画面出现任何第三方竞品品牌 Logo、标志性徽标或竞品特征，仅允许本品牌商品出镜。'
         : '【品牌独占出镜护栏：已关闭】允许搭配无 Logo 纯色基础款服饰补足全身穿搭，仍禁止第三方明显品牌标识。',
@@ -4516,22 +4541,32 @@ export function createLiveApiRouter() {
     };
   };
 
-  // 直达制作台核心卖点创意 AI 改写（根据商品、拍摄模式、投放渠道与原始大白话，输出高转化千川创意脚本纲要）
+  // 灵感乍现（三级优先级：用户输入最高 > 商品库解析细节 > AI 随机创意方向）
   router.post('/clients/:cid/direct-studio/rewrite-prompt', (req, res) => {
     const cid = req.params.cid;
     const acc = getActiveAccount();
     if (!acc) return res.status(401).json({ message: '登录状态已失效，请重新登录后再试。' });
 
     const rawPrompt = String(req.body?.prompt || '').trim().slice(0, 600);
+    const promptSource = String(req.body?.promptSource || (rawPrompt ? 'user' : 'ai'));
+    const productKnowledge = String(req.body?.productKnowledge || '').trim().slice(0, 420);
     const mode = String(req.body?.mode || 'ONE_CLICK').toUpperCase();
     const shootStyle = String(req.body?.shootStyle || 'AUTO').toUpperCase();
-    const channel = String(req.body?.channel || '千川爆量').trim();
-    const duration = Math.max(10, Math.min(45, Math.round(Number(req.body?.duration) || 15)));
+    const channel = String(req.body?.channel || '抖音').trim();
+    const duration = Math.max(3, Math.min(45, Math.round(Number(req.body?.duration) || 15)));
     const brandExclusiveOnly = req.body?.brandExclusiveOnly !== false;
     const attempt = Math.max(0, Math.floor(Number(req.body?.attempt) || 0));
 
     const prodAnchor = String(req.body?.productAnchorId || '').trim();
     const prodAsset = prodAnchor ? assets.find((a) => a.clientId === cid && a.id === prodAnchor) : null;
+    const gid = prodAsset
+      ? String(prodAsset.metadata?.productGroupId || prodAsset.metadata?.groupId || prodAsset.id)
+      : '';
+    const storedSpec = gid
+      ? (productSpecs[gid] as
+          | { material?: string; intro?: string; points?: string[]; painScene?: string }
+          | undefined)
+      : undefined;
     const namesInput = Array.isArray(req.body?.productNames)
       ? req.body.productNames.map(String).filter(Boolean)
       : [];
@@ -4540,7 +4575,19 @@ export function createLiveApiRouter() {
         ? `${namesInput[0]}等${namesInput.length}款商品`
         : namesInput[0] || String(prodAsset?.metadata?.productName || prodAsset?.name || '主推商品');
 
-    const baseSeed = rawPrompt || `突出「${prodName}」核心质感、舒适体验与高性价比`;
+    const knowledgeBrief =
+      productKnowledge ||
+      [
+        storedSpec?.points?.slice(0, 2).join('、'),
+        storedSpec?.material ? `${storedSpec.material}` : '',
+        storedSpec?.painScene || '',
+      ]
+        .filter(Boolean)
+        .join('，') ||
+      `「${prodName}」材质质感与实穿体验`;
+
+    const isRefiningUser = Boolean(rawPrompt) && promptSource === 'user';
+    const baseSeed = isRefiningUser ? rawPrompt : knowledgeBrief;
     const stylePrefix =
       shootStyle === 'TVC'
         ? '商业质感大片节奏：'
@@ -4553,45 +4600,69 @@ export function createLiveApiRouter() {
               : '';
     const exclusiveTail = brandExclusiveOnly ? '全程保持纯净本品牌视觉，无其他竞品 Logo 干扰。' : '';
 
-    const modeTemplates: { label: string; text: string }[] =
-      mode === 'STORY'
+    const modeTemplates: { label: string; text: string }[] = isRefiningUser
+      ? [
+          {
+            label: '用户创意强化 · 强抓停节奏',
+            text: `${stylePrefix}严格围绕「${rawPrompt}」展开：前 3 秒直接抛出核心看点抓停，中段结合商品库细节（${knowledgeBrief.slice(0, 68)}）近景特写印证「${prodName}」实力，结尾自然承接${channel}下单转化（${duration}s）。${exclusiveTail}`,
+          },
+          {
+            label: '用户创意强化 · 实测质感表达',
+            text: `${stylePrefix}紧扣你的创意方向「${rawPrompt}」，用第一视角实拍「${prodName}」关键细节并融入商品库卖点（${knowledgeBrief.slice(0, 64)}），节奏利落不跑偏，适配${channel}高完播结构。${exclusiveTail}`,
+          },
+        ]
+      : mode === 'STORY'
         ? [
             {
               label: '尴尬救场反转',
-              text: `${stylePrefix}前 3 秒用高频生活/职场尴尬痛点瞬间抓停，中段搭档自然递出「${prodName}」完成一秒救场反转，紧扣「${baseSeed}」放大上身惊喜感，结尾顺势带出${channel}限时礼遇，${duration}s 节奏紧凑不跳戏。${exclusiveTail}`,
+              text: `${stylePrefix}前 3 秒用高频通勤/社交尴尬痛点瞬间抓停，中段搭档递出「${prodName}」一秒反转救场，自然呈现${baseSeed.slice(0, 72)}，结尾顺势带出${channel}限时礼遇（${duration}s）。${exclusiveTail}`,
             },
             {
-              label: '闺蜜/搭档真香实测',
-              text: `${stylePrefix}以双人意见分歧开场质疑「${prodName}」，实穿/实测验证「${baseSeed}」后当场真香打脸，自然引出核心工艺与活动价，契合${channel}高完播转化逻辑。${exclusiveTail}`,
+              label: '闺蜜/搭档真香打脸',
+              text: `${stylePrefix}以双人审美或实用性分歧开场质疑「${prodName}」，现场上身实测验证「${baseSeed.slice(0, 70)}」后当场真香反转，契合${channel}剧情高完播转化逻辑。${exclusiveTail}`,
             },
           ]
         : mode === 'REMAKE'
           ? [
               {
                 label: '爆款结构换品强化',
-                text: `${stylePrefix}完整保留参考片前 3 秒强抓停动作与卡点转场，将主体替换为「${prodName}」，中段聚焦「${baseSeed}」补充近景微距细节特写，尾帧提速收口承接${channel}下单转化。${exclusiveTail}`,
+                text: `${stylePrefix}保留参考片前 3 秒强抓停动作与卡点转场，主角替换为「${prodName}」，中段聚焦商品库细节（${baseSeed.slice(0, 68)}）补足微距特写，尾帧提速承接${channel}转化。${exclusiveTail}`,
               },
               {
                 label: '节奏提速高转化改编',
-                text: `${stylePrefix}沿用原片高完播情绪曲线并将切镜提速 15%，开场直抛「${baseSeed}」核心痛点，中段多角度上身演绎「${prodName}」，结尾强对比引导点击商品卡。${exclusiveTail}`,
+                text: `${stylePrefix}沿用原片情绪曲线并提速 15% 切镜，开场直击痛点，中段多角度展现「${prodName}」核心优势（${baseSeed.slice(0, 68)}），结尾强对比引导点击商品卡。${exclusiveTail}`,
               },
             ]
           : [
               {
                 label: '黄金3秒痛点对比',
-                text: `${stylePrefix}前 3 秒直接切入消费痛点对比抓停（围绕「${baseSeed}」），中段 45° 近景特写展示「${prodName}」材质纹理与实测表现，串联真实通勤/日常场景建立信任，结尾用${channel}限时礼遇强力促单（${duration}s 高转化结构）。${exclusiveTail}`,
+                text: `${stylePrefix}前 3 秒用日常痛点反差瞬间抓停，中段 45° 近景特写印证「${prodName}」商品库核心亮点（${baseSeed.slice(0, 76)}），串联真实生活动线建立信任，尾帧引出${channel}限时礼遇（${duration}s）。${exclusiveTail}`,
               },
               {
-                label: '硬核实测质感拆解',
-                text: `${stylePrefix}开场第一视角拿取「${prodName}」抛出反常识实测悬念，用直观手感/回弹/上身对比验证「${baseSeed}」，剔除冗余铺垫直给核心利益点，最后 3 秒定格商品全貌引导${channel}抢先锁单。${exclusiveTail}`,
+                label: '第一视角硬核实测',
+                text: `${stylePrefix}开场第一视角拿取「${prodName}」抛出反常识测试悬念，用直观微距与上身实测验证「${baseSeed.slice(0, 76)}」，节奏干脆无废话，最后 3 秒定格全貌引导${channel}锁单。${exclusiveTail}`,
               },
               {
-                label: '真实场景沉浸种草',
-                text: `${stylePrefix}以真实高频使用场景自然切入，围绕「${baseSeed}」展现「${prodName}」一物多用与百搭体验，口吻真诚不生硬，中后段强化口碑复购背书，自然承接${channel}点击转化。${exclusiveTail}`,
+                label: '一镜到底沉浸种草',
+                text: `${stylePrefix}采用自然光真实通勤/出街动线切入，围绕「${baseSeed.slice(0, 76)}」演绎「${prodName}」百搭质感与实用细节，口吻松弛像朋友安利，顺滑承接${channel}点击转化。${exclusiveTail}`,
+              },
+              {
+                label: '微距工艺质感拆解',
+                text: `${stylePrefix}先给 2 秒高质感微距材质特写吸睛，逐层拆解「${prodName}」做工与实拍证据（${baseSeed.slice(0, 74)}），用客观细节建立高客单信任感，结尾自然收口引导加购。${exclusiveTail}`,
+              },
+              {
+                label: '高频痛点情绪共鸣',
+                text: `${stylePrefix}从用户最在意的踩雷烦恼切入引起共鸣，顺势展示「${prodName}」如何逐项化解痛点（${baseSeed.slice(0, 74)}），中后段强化真实口碑与复购理由，收口引导${channel}立享福利。${exclusiveTail}`,
               },
             ];
 
-    const picked = modeTemplates[attempt % modeTemplates.length];
+    // 融合随机偏移与点击计数，确保每次点击都带来真正有新鲜感的创意方向且不连续重复
+    const randomOffset = Math.floor(Math.random() * modeTemplates.length);
+    const pickedIdx =
+      attempt === 0
+        ? randomOffset
+        : (attempt + (randomOffset === 0 ? 1 : randomOffset)) % modeTemplates.length;
+    const picked = modeTemplates[pickedIdx];
     res.json({
       rewrittenPrompt: picked.text.slice(0, 600),
       angleLabel: picked.label,
@@ -4622,8 +4693,8 @@ export function createLiveApiRouter() {
     const family = req.body?.videoFamily === 'happy-wan' ? 'happy-wan' : 'seedance-2.5';
     const maxSec = family === 'happy-wan' ? 45 : 30;
     const duration = Math.round(Number(req.body?.duration) || 15);
-    if (!Number.isFinite(duration) || duration < 10 || duration > 45) {
-      return res.status(400).json({ message: '视频时长滑块范围为 10 秒至 45 秒，请重新调整。' });
+    if (!Number.isFinite(duration) || duration < 3 || duration > 45) {
+      return res.status(400).json({ message: '视频时长滑块范围为 3 秒至 45 秒，请重新调整。' });
     }
     if (duration > maxSec) {
       return res.status(400).json({
@@ -4648,7 +4719,17 @@ export function createLiveApiRouter() {
     const rawRatio = String(req.body?.ratio || '9:16');
     const ratio = validRatios.includes(rawRatio) ? rawRatio : '9:16';
     const promptText = String(req.body?.prompt || '').trim().slice(0, 1200);
-    const channel = String(req.body?.channel || '千川爆量').trim().slice(0, 40);
+    const promptSource: 'user' | 'ai' | 'empty' =
+      req.body?.promptSource === 'ai'
+        ? 'ai'
+        : req.body?.promptSource === 'user'
+          ? 'user'
+          : promptText
+            ? 'user'
+            : 'empty';
+    const productKnowledge = String(req.body?.productKnowledge || '').trim().slice(0, 800);
+    const customCompiledPrompt = String(req.body?.customCompiledPrompt || '').trim().slice(0, 4000);
+    const channel = String(req.body?.channel || '抖音').trim().slice(0, 40);
     const styleTone = String(req.body?.styleTone || '高转化口播测评').trim().slice(0, 40);
     const shootStyle = String(req.body?.shootStyle || 'AUTO').trim().slice(0, 30);
     const voiceMode = String(req.body?.voiceMode || 'AUTO').trim().slice(0, 30);
@@ -4687,6 +4768,8 @@ export function createLiveApiRouter() {
       duration,
       ratio,
       promptText,
+      promptSource,
+      productKnowledge,
       channel,
       styleTone,
       shootStyle,
@@ -4719,7 +4802,7 @@ export function createLiveApiRouter() {
       bgmLabel,
       estimatedShots: shots.length,
       shots,
-      compiledPrompt,
+      compiledPrompt: customCompiledPrompt || compiledPrompt,
       appliedKnowledge: kb.appliedKnowledge.map((k) => ({ id: k.id, name: k.name, type: k.type })),
       guardCheckedCount: kb.allGuards.length,
       guardHits: kb.guardHits,
@@ -4782,8 +4865,8 @@ export function createLiveApiRouter() {
     const family = req.body?.videoFamily === 'happy-wan' ? 'happy-wan' : 'seedance-2.5';
     const maxSec = family === 'happy-wan' ? 45 : 30;
     const duration = Math.round(Number(req.body?.duration) || 15);
-    if (!Number.isFinite(duration) || duration < 10 || duration > 45) {
-      return res.status(400).json({ message: '视频时长仅支持 10 秒至 45 秒，请拖动时长滑块重新设置。' });
+    if (!Number.isFinite(duration) || duration < 3 || duration > 45) {
+      return res.status(400).json({ message: '视频时长仅支持 3 秒至 45 秒，请拖动时长滑块重新设置。' });
     }
     if (duration > maxSec) {
       return res.status(400).json({
@@ -4819,7 +4902,17 @@ export function createLiveApiRouter() {
     }
 
     const promptText = String(req.body?.prompt || '').trim().slice(0, 1200);
-    const channel = String(req.body?.channel || '千川爆量').trim().slice(0, 40);
+    const promptSource: 'user' | 'ai' | 'empty' =
+      req.body?.promptSource === 'ai'
+        ? 'ai'
+        : req.body?.promptSource === 'user'
+          ? 'user'
+          : promptText
+            ? 'user'
+            : 'empty';
+    const productKnowledge = String(req.body?.productKnowledge || '').trim().slice(0, 800);
+    const customCompiledPrompt = String(req.body?.customCompiledPrompt || '').trim().slice(0, 4000);
+    const channel = String(req.body?.channel || '抖音').trim().slice(0, 40);
     const styleTone = String(req.body?.styleTone || '高转化口播测评').trim().slice(0, 40);
     const shootStyle = String(req.body?.shootStyle || 'AUTO').trim().slice(0, 30);
     const voiceMode = String(req.body?.voiceMode || 'AUTO').trim().slice(0, 30);
@@ -4880,6 +4973,8 @@ export function createLiveApiRouter() {
       duration,
       ratio,
       promptText,
+      promptSource,
+      productKnowledge,
       channel,
       styleTone,
       shootStyle,
@@ -4915,7 +5010,7 @@ export function createLiveApiRouter() {
         ]
           .filter(Boolean)
           .join('\n')
-      : autoBuilt.compiledPrompt;
+      : customCompiledPrompt || autoBuilt.compiledPrompt;
 
     const charged = chargePoints(
       cid,
@@ -5086,6 +5181,414 @@ export function createLiveApiRouter() {
         appliedKnowledgeNames,
         guardWarnings,
       },
+    });
+  });
+
+  // 直达制作台成片时间轴局部片段重生成（精准修复单个问题片段，保留其余镜头一致性）
+  router.post('/clients/:cid/direct-studio/regenerate-segment', (req, res) => {
+    const cid = req.params.cid;
+    const acc = getActiveAccount();
+    if (!acc) return res.status(401).json({ message: '登录状态已失效，请重新登录后再试。' });
+
+    const videoId = String(req.body?.videoId || '').trim();
+    const segmentKey = String(req.body?.segmentKey || '').trim();
+    const issueTags: string[] = Array.isArray(req.body?.issueTags)
+      ? req.body.issueTags.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 6)
+      : [];
+    const issueNote = String(req.body?.issueNote || '').trim().slice(0, 240);
+
+    if (!videoId || !segmentKey) {
+      return res.status(400).json({ message: '请先在时间轴选择需要重新生成的问题片段。' });
+    }
+    if (!issueTags.length && !issueNote) {
+      return res.status(400).json({ message: '请勾选至少一个问题标签或填写简短修改说明。' });
+    }
+
+    const hit = findVersionByJobId(cid, videoId);
+    if (!hit) {
+      return res.status(404).json({ message: '未找到对应成片版本，请刷新页面后重试。' });
+    }
+
+    const segs = Array.isArray(hit.version.segments) ? hit.version.segments : [];
+    const targetIdx = segs.findIndex((s) => s.key === segmentKey);
+    if (targetIdx < 0) {
+      return res.status(404).json({ message: '未在当前成片时间轴中找到该分镜片段。' });
+    }
+
+    const target = segs[targetIdx];
+    const revMatch = target.title.match(/\[v(\d+)\]$/);
+    const nextRev = revMatch ? Number(revMatch[1]) + 1 : 2;
+    const cleanTitle = target.title.replace(/\s*\[v\d+\]$/, '');
+    const cleanText = target.text.replace(/\s*【时间轴局部重绘 v\d+：.*?】$/, '');
+    const fixSummary = [issueTags.join(' / '), issueNote].filter(Boolean).join('；');
+
+    const updatedSeg = {
+      ...target,
+      title: `${cleanTitle} [v${nextRev}]`,
+      text: `${cleanText} 【时间轴局部重绘 v${nextRev}：已针对「${fixSummary}」重新渲染该片段，保持商品主体、人物与光色一致】`,
+    };
+
+    hit.version.segments = segs.map((s, i) => (i === targetIdx ? updatedSeg : s));
+    hit.version.updatedAt = nowIso();
+    hit.version.message = `已局部重绘「${cleanTitle}」(v${nextRev})`;
+
+    const basePrompt = String(hit.version.compiledPrompt || '').replace(
+      /\n【局部时间轴返修记录】[\s\S]*$/,
+      '',
+    );
+    const repairLog = hit.version.segments
+      .filter((s) => /\[v\d+\]$/.test(s.title))
+      .map((s) => `- ${s.title}：${s.text.match(/【时间轴局部重绘.*?】/)?.[0] ?? '已局部重绘'}`)
+      .join('\n');
+    hit.version.compiledPrompt = repairLog
+      ? `${basePrompt}\n\n【局部时间轴返修记录】\n${repairLog}`
+      : basePrompt;
+    hit.project.updatedAt = nowIso();
+
+    recordAudit(
+      acc.displayName,
+      'DIRECT_STUDIO_REGEN_SEGMENT',
+      hit.project.name,
+      `对成片「${videoId}」时间轴片段「${cleanTitle}」执行局部重生成（v${nextRev}）：${fixSummary}`,
+    );
+
+    res.json({
+      ok: true,
+      segmentKey,
+      revision: nextRev,
+      video: buildVideoItemFor(hit.project, hit.version, 0),
+    });
+  });
+
+  // 直达制作台单条/批量人工质检打标（同步落盘至成片裁决状态，与项目库/资产库保持一致）
+  router.post('/clients/:cid/direct-studio/qc-tag', (req, res) => {
+    const cid = req.params.cid;
+    const acc = getActiveAccount();
+    if (!acc) return res.status(401).json({ message: '登录状态已失效，请重新登录后再试。' });
+
+    const videoIds: string[] = Array.isArray(req.body?.videoIds)
+      ? req.body.videoIds.map(String).filter(Boolean)
+      : req.body?.videoId
+        ? [String(req.body.videoId)]
+        : [];
+    const status = String(req.body?.status || '').toUpperCase();
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 200);
+
+    if (!videoIds.length) {
+      return res.status(400).json({ message: '请先选择至少一条成片再进行打标。' });
+    }
+    if (!['USABLE', 'NEEDS_FIX', 'DISCARDED', 'PENDING'].includes(status)) {
+      return res.status(400).json({ message: '无效的质检标签状态。' });
+    }
+
+    const updatedVideos: ReturnType<typeof buildVideoItemFor>[] = [];
+    for (const vid of videoIds) {
+      const hit = findVersionByJobId(cid, vid);
+      if (!hit) continue;
+      const prev = hit.version.verdict;
+      if (status === 'PENDING') {
+        hit.version.verdict = null;
+      } else {
+        hit.version.verdict = {
+          rating: status === 'USABLE' ? 'GOOD' : 'BAD',
+          use: status === 'USABLE' ? 'USABLE' : status === 'DISCARDED' ? 'DISCARDED' : null,
+          reason: reason || (status === 'USABLE' ? '工作台质检通过，可投放' : status === 'DISCARDED' ? '工作台标记废片' : '需结合时间轴局部重绘'),
+          revision: (prev?.revision ?? 0) + 1,
+          by: acc.displayName,
+          at: nowIso(),
+        };
+        if (status === 'USABLE') hit.project.status = 'DELIVERED';
+      }
+      hit.version.updatedAt = nowIso();
+      updatedVideos.push(buildVideoItemFor(hit.project, hit.version, 0));
+    }
+
+    const labelMap: Record<string, string> = {
+      USABLE: '可投放',
+      NEEDS_FIX: '需修改',
+      DISCARDED: '废弃',
+      PENDING: '重置为待审',
+    };
+    recordAudit(
+      acc.displayName,
+      'DIRECT_STUDIO_QC_TAG',
+      `批量打标 ${updatedVideos.length} 条`,
+      `将 ${updatedVideos.length} 条成片标记为「${labelMap[status] || status}」${reason ? `（备注：${reason}）` : ''}`,
+    );
+
+    res.json({
+      ok: true,
+      updatedCount: updatedVideos.length,
+      videos: updatedVideos,
+    });
+  });
+
+  // 直达制作台单条/批量导出剪映草稿工程（生成标准时间轴轨道 JSON 并写回导出状态）
+  router.post('/clients/:cid/direct-studio/export-jianying', (req, res) => {
+    const cid = req.params.cid;
+    const acc = getActiveAccount();
+    if (!acc) return res.status(401).json({ message: '登录状态已失效，请重新登录后再试。' });
+
+    const videoIds: string[] = Array.isArray(req.body?.videoIds)
+      ? req.body.videoIds.map(String).filter(Boolean)
+      : req.body?.videoId
+        ? [String(req.body.videoId)]
+        : [];
+    const platform = String(req.body?.platform || '抖音').trim().slice(0, 30);
+
+    if (!videoIds.length) {
+      return res.status(400).json({ message: '请先选择至少一条成片再导出剪映草稿。' });
+    }
+
+    const resolveCanvasSize = (ratio: string, resolution: string) => {
+      const longSide = resolution === '1080p' ? 1920 : resolution === '480p' ? 854 : 1280;
+      if (ratio === '16:9') return { width: longSide, height: Math.round((longSide * 9) / 16) };
+      if (ratio === '4:3') return { width: longSide, height: Math.round((longSide * 3) / 4) };
+      if (ratio === '1:1') {
+        const sq = resolution === '1080p' ? 1080 : resolution === '480p' ? 480 : 720;
+        return { width: sq, height: sq };
+      }
+      if (ratio === '3:4') return { width: Math.round((longSide * 3) / 4), height: longSide };
+      return { width: Math.round((longSide * 9) / 16), height: longSide };
+    };
+
+    const drafts: Record<string, unknown>[] = [];
+    const updatedVideos: ReturnType<typeof buildVideoItemFor>[] = [];
+
+    for (const vid of videoIds) {
+      const hit = findVersionByJobId(cid, vid);
+      if (!hit) continue;
+      hit.version.exportState = 'EXPORTED';
+      hit.version.updatedAt = nowIso();
+      const item = buildVideoItemFor(hit.project, hit.version, 0);
+      updatedVideos.push(item);
+
+      const segs = item.segments?.length
+        ? item.segments
+        : [{ key: 's1', title: `第 1 镜 · 0–${item.duration}s`, text: item.note || item.projectName }];
+      const segDurUs = Math.round((item.duration * 1_000_000) / segs.length);
+      const canvas = resolveCanvasSize(item.ratio, item.resolution);
+
+      const videoTrackSegments = segs.map((s, idx) => {
+        const startUs = idx * segDurUs;
+        const durUs = idx === segs.length - 1 ? item.duration * 1_000_000 - startUs : segDurUs;
+        return {
+          id: `${item.id}-vseg-${idx + 1}`,
+          material_id: `${item.id}-mat-${idx + 1}`,
+          name: s.title,
+          target_timerange: { start: startUs, duration: durUs },
+          source_timerange: { start: startUs, duration: durUs },
+          visual_prompt: s.text.split('｜口播：')[0] || s.text,
+        };
+      });
+
+      const subtitleTrackSegments = segs.map((s, idx) => {
+        const startUs = idx * segDurUs;
+        const durUs = idx === segs.length - 1 ? item.duration * 1_000_000 - startUs : segDurUs;
+        const spoken = s.text.split('｜口播：')[1] || s.title;
+        return {
+          id: `${item.id}-tseg-${idx + 1}`,
+          content: spoken,
+          target_timerange: { start: startUs, duration: durUs },
+        };
+      });
+
+      drafts.push({
+        draft_id: `jy-${item.id}`,
+        draft_name: `${item.projectName}_v${item.no}`,
+        platform,
+        canvas_config: {
+          width: canvas.width,
+          height: canvas.height,
+          ratio: item.ratio,
+          fps: 30,
+        },
+        duration: item.duration * 1_000_000,
+        qc_status: item.verdict?.use ?? (item.verdict?.rating === 'BAD' ? 'NEEDS_FIX' : 'PENDING'),
+        campaign_name: item.campaignName ?? null,
+        product_name: item.product?.name ?? null,
+        compiled_prompt: item.compiledPrompt ?? '',
+        tracks: [
+          { id: `${item.id}-track-video`, type: 'video', segments: videoTrackSegments },
+          { id: `${item.id}-track-text`, type: 'text', segments: subtitleTrackSegments },
+          {
+            id: `${item.id}-track-audio`,
+            type: 'audio',
+            segments: [
+              {
+                id: `${item.id}-bgm-1`,
+                name: '匹配配乐轨道',
+                target_timerange: { start: 0, duration: item.duration * 1_000_000 },
+              },
+            ],
+          },
+        ],
+      });
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const filename =
+      drafts.length === 1
+        ? `jianying-draft-${updatedVideos[0]?.code || videoIds[0]}-${stamp}.json`
+        : `jianying-drafts-batch-${drafts.length}clips-${stamp}.json`;
+
+    const draftJson = {
+      schema: 'jianying_pro_draft_bundle/v1',
+      exported_at: nowIso(),
+      exported_by: acc.displayName,
+      platform,
+      total_clips: drafts.length,
+      drafts,
+    };
+
+    recordAudit(
+      acc.displayName,
+      'EXPORT_JIANYING_DRAFT',
+      filename,
+      `导出 ${drafts.length} 条成片至剪映草稿工程（投放平台：${platform}）`,
+    );
+
+    res.json({
+      ok: true,
+      filename,
+      exportedCount: drafts.length,
+      videoIds: updatedVideos.map((v) => v.id),
+      videos: updatedVideos,
+      draftJson,
+    });
+  });
+
+  // 直达制作台单条/批量导出 3 秒 Live 实况图（仅允许时长等于 3s 的视频打包为实况图配对清单与动静态片源）
+  router.post('/clients/:cid/direct-studio/export-live', (req, res) => {
+    const cid = req.params.cid;
+    const acc = getActiveAccount();
+    if (!acc) return res.status(401).json({ message: '登录状态已失效，请重新登录后再试。' });
+
+    const videoIds: string[] = Array.isArray(req.body?.videoIds)
+      ? req.body.videoIds.map(String).filter(Boolean)
+      : req.body?.videoId
+        ? [String(req.body.videoId)]
+        : [];
+    const platform = String(req.body?.platform || '小红书').trim().slice(0, 30);
+    const stillFrameSecRaw = Number(req.body?.stillFrameSec);
+    const stillFrameSec =
+      Number.isFinite(stillFrameSecRaw) && stillFrameSecRaw >= 0 && stillFrameSecRaw <= 3
+        ? Math.round(stillFrameSecRaw * 10) / 10
+        : 0.5;
+
+    if (!videoIds.length) {
+      return res.status(400).json({ message: '请先选择至少一条 3 秒成片再导出 Live 实况图。' });
+    }
+
+    const resolveCanvasSize = (ratio: string, resolution: string) => {
+      const longSide = resolution === '1080p' ? 1920 : resolution === '480p' ? 854 : 1280;
+      if (ratio === '16:9') return { width: longSide, height: Math.round((longSide * 9) / 16) };
+      if (ratio === '4:3') return { width: longSide, height: Math.round((longSide * 3) / 4) };
+      if (ratio === '1:1') {
+        const sq = resolution === '1080p' ? 1080 : resolution === '480p' ? 480 : 720;
+        return { width: sq, height: sq };
+      }
+      if (ratio === '3:4') return { width: Math.round((longSide * 3) / 4), height: longSide };
+      return { width: Math.round((longSide * 9) / 16), height: longSide };
+    };
+
+    const liveItems: Record<string, unknown>[] = [];
+    const updatedVideos: ReturnType<typeof buildVideoItemFor>[] = [];
+    const skippedIds: string[] = [];
+
+    for (const vid of videoIds) {
+      const hit = findVersionByJobId(cid, vid);
+      if (!hit) continue;
+      const previewItem = buildVideoItemFor(hit.project, hit.version, 0);
+      if (Math.round(previewItem.duration) !== 3) {
+        skippedIds.push(vid);
+        continue;
+      }
+
+      hit.version.exportState = 'EXPORTED';
+      hit.version.updatedAt = nowIso();
+      const item = buildVideoItemFor(hit.project, hit.version, 0);
+      updatedVideos.push(item);
+
+      const canvas = resolveCanvasSize(item.ratio, item.resolution);
+      const assetIdentifier = `GY-LIVE-${item.id.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+      const coverUrl = item.product?.coverId
+        ? `/api/clients/${encodeURIComponent(cid)}/assets/${encodeURIComponent(item.product.coverId)}/file`
+        : null;
+      const motionUrl = `/api/clients/${encodeURIComponent(cid)}/jobs/${encodeURIComponent(item.id)}/output?download=1`;
+
+      liveItems.push({
+        live_id: `live-${item.id}`,
+        asset_identifier: assetIdentifier,
+        display_name: `${item.projectName}_3s_Live_v${item.no}`,
+        code: item.code,
+        duration_sec: 3,
+        still_image_time_sec: stillFrameSec,
+        fps: 30,
+        canvas: {
+          width: canvas.width,
+          height: canvas.height,
+          ratio: item.ratio,
+          resolution: item.resolution,
+        },
+        still_image: {
+          format: 'HEIC/JPEG',
+          source_url: coverUrl,
+          content_identifier: assetIdentifier,
+        },
+        motion_clip: {
+          format: 'MOV/MP4',
+          source_url: motionUrl,
+          content_identifier: assetIdentifier,
+          duration_sec: 3,
+        },
+        compatible_targets: ['iOS Live Photo', '小红书实况图', '抖音实况图'],
+        product_name: item.product?.name ?? null,
+        campaign_name: item.campaignName ?? null,
+        compiled_prompt: item.compiledPrompt ?? '',
+      });
+    }
+
+    if (!liveItems.length) {
+      return res.status(400).json({
+        message:
+          '所选成片时长均不是 3 秒，无法导出 Live 实况图。请开启左侧「Live 实况图 (3s)」开关或将时长设为 3s 后重新生成。',
+      });
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const filename =
+      liveItems.length === 1
+        ? `live-photo-${updatedVideos[0]?.code || videoIds[0]}-${stamp}.live.json`
+        : `live-photos-batch-${liveItems.length}clips-${stamp}.live.json`;
+
+    const liveBundle = {
+      schema: 'guangyingyun_live_photo_bundle/v1',
+      format: 'APPLE_XHS_LIVE_PAIR',
+      exported_at: nowIso(),
+      exported_by: acc.displayName,
+      target_platform: platform,
+      total_live_photos: liveItems.length,
+      skipped_non_3s_count: skippedIds.length,
+      items: liveItems,
+    };
+
+    recordAudit(
+      acc.displayName,
+      'EXPORT_LIVE_PHOTO',
+      filename,
+      `批量导出 ${liveItems.length} 条 3 秒 Live 实况图（目标平台：${platform}${skippedIds.length ? `，自动跳过 ${skippedIds.length} 条非 3 秒成片` : ''}）`,
+    );
+
+    res.json({
+      ok: true,
+      filename,
+      exportedCount: liveItems.length,
+      skippedCount: skippedIds.length,
+      skippedIds,
+      videoIds: updatedVideos.map((v) => v.id),
+      videos: updatedVideos,
+      liveBundle,
     });
   });
 

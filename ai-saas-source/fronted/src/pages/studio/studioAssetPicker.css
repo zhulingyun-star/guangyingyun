@@ -3,9 +3,9 @@
    ========================================================================== */
 
 .gy-overlay.gy-new:has(.sap-wrap) {
-  background: rgba(15, 15, 36, 0.28);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(15, 15, 36, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   padding: 20px;
 }
 
@@ -18,15 +18,15 @@
   flex-direction: column;
   gap: 14px;
   overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid rgba(15, 15, 36, 0.1);
+  border-radius: 20px;
+  border: 1px solid rgba(15, 15, 36, 0.09);
   background:
     radial-gradient(540px 210px at 14% -40px, rgba(255, 214, 194, 0.34), transparent 72%),
     radial-gradient(600px 230px at 52% -50px, rgba(218, 212, 255, 0.28), transparent 74%),
     radial-gradient(500px 210px at 88% -35px, rgba(196, 240, 224, 0.32), transparent 72%),
     #fbfbfc;
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.7) inset,
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 24px 64px -16px rgba(15, 15, 36, 0.22);
 }
 
