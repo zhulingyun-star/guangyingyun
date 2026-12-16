@@ -139,7 +139,7 @@ public class DirectionFlowService {
             return new OneClick(str(m.get("personaName")),d instanceof Number n&&DURATIONS.contains(n.intValue())?n.intValue():15,"copy".equals(m.get("src"))?"copy":"idea",
                 str(m.get("copy")),str(m.get("creative")),str(m.get("people")),str(m.get("voice")),str(m.get("tempo")),str(m.get("look")));
         }
-        return new OneClick("",15,"idea","","","","","","");
+        return new OneClick("",planDuration(p),"idea","","","","","","");
     }
 
     // ---------- 设置、换商品 ----------
@@ -179,6 +179,7 @@ public class DirectionFlowService {
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         Map<String,Object> card=flow.productCard(members.get(0),flow.assets(client));
         Map<String,Object> config=new LinkedHashMap<>(p.config());
+        clearSku(config);
         config.put("productAnchorId",members.get(0).id());config.put("productName",card.get("name"));config.put("productAssetIds",images.stream().map(Asset::id).toList());config.put("productCoverId",card.get("coverId"));
         config.remove("personaId");config.remove("personaName");config.remove("oneClickPlanKey");
         flow.writeConfig(client,p,p.name(),config);
@@ -525,7 +526,7 @@ public class DirectionFlowService {
         if(note.isEmpty()) note=lane.isEmpty()?(framework?"首版：按已确认的分镜出片":"首版：按设置自动写方向和分镜"):"";
         if(note.isEmpty()) throw Store.bad("写一句这一版改了什么");
         if(note.length()>200) throw Store.bad("改动说明最多 200 字");
-        List<String> images=orderedImages(media.productMembers(client,anchorOf(p))).stream().map(Asset::id).toList();
+        List<String> images=renderImages(p,media.productMembers(client,anchorOf(p)));
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         Map<String,Object> config=new LinkedHashMap<>(p.config());
         config.put("productAssetIds",images);config.put("generationPrompt",prompt);config.put("promptSegments",segments);

@@ -15,7 +15,11 @@ public class CatalogImportController {
     private final Store s;
     private final ProductLibraryService products;
 
-    public CatalogImportController(Store s, ProductLibraryService products) {
+    private final TeamService team;
+    private final AiService ai;
+    private final jakarta.validation.Validator validator;
+    public CatalogImportController(Store s, ProductLibraryService products, TeamService team, AiService ai,jakarta.validation.Validator validator) {
+        this.team=team;this.ai=ai;this.validator=validator;
         this.s = s;
         this.products = products;
     }
@@ -45,9 +49,73 @@ public class CatalogImportController {
     public record Batch(@NotNull @Pattern(regexp="csv") String source,
         @NotEmpty @Size(max=300) List<@NotNull @Valid Row> rows) {}
 
-    @PostMapping("/product-library/import")
-    public Map<String,Object> batch(Principal user, @PathVariable String client, @Valid @RequestBody Batch batch) {
+    public record Feishu(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{1,120}") String appToken,
+        @NotBlank @Pattern(regexp="[A-Za-z0-9_-]{1,120}") String tableId,
+        boolean autoSync,@NotNull @Size(max=12) Map<String,@NotBlank @Size(max=100) String> mapping) {}
+
+    @GetMapping("/integrations/feishu")
+    public Map<String,Object> config(Principal user,@PathVariable String client){
         s.access(client,user.getName());
+        var values=s.db.queryForList("SELECT settings FROM studio_feishu WHERE client_id=?",String.class,client);
+        if(!values.isEmpty())return s.read(values.get(0),new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>(){});
+        return Map.of("appToken","","tableId","","autoSync",false,"syncedCount",0,"mapping",Map.of(
+            "nameCol","商品名称","spuCol","SPU款号","skuCol","SKU编码","colorSizeCol","颜色尺码","priceCol","大促到手价","pointsCol","短视频核心卖点"));
+    }
+    @PutMapping("/integrations/feishu")
+    public Map<String,Object> configure(Principal user,@PathVariable String client,@Valid @RequestBody Feishu body){
+        s.access(client,user.getName());team.requireAdmin(user.getName());
+        if(!body.mapping().keySet().containsAll(Set.of("nameCol","spuCol","skuCol","colorSizeCol","priceCol","pointsCol")))
+            throw Store.bad("请补全字段映射");
+        s.db.update("DELETE FROM studio_feishu WHERE client_id=?",client);
+        s.db.update("INSERT INTO studio_feishu VALUES(?,?)",client,s.write(Map.of("appToken",body.appToken(),"tableId",body.tableId(),
+            "mapping",body.mapping(),"autoSync",false,"syncedCount",0)));
+        return config(user,client);
+    }
+    private static String cell(com.fasterxml.jackson.databind.JsonNode f,String col){
+        var value=f.path(col);
+        return value.isArray()?value.path(0).path("text").asText(""):value.asText("");
+    }
+    private List<Row> readFeishu(Principal user,String client){
+        team.requireAdmin(user.getName());
+        String token=System.getenv("FEISHU_TENANT_ACCESS_TOKEN");
+        if(token==null||token.isBlank()||!client.equals(System.getenv("FEISHU_CLIENT_ID")))
+            throw Store.bad("请先在服务器配置当前工作空间的飞书授权");
+        var cfg=config(user,client);
+        var map=(Map<?,?>)cfg.get("mapping");
+        try {
+            var uri=java.net.URI.create("https://open.feishu.cn/open-apis/bitable/v1/apps/"+cfg.get("appToken")+"/tables/"+cfg.get("tableId")+"/records?page_size=301");
+            var req=java.net.http.HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(25)).header("Authorization","Bearer "+token).build();
+            var response=java.net.http.HttpClient.newHttpClient().send(req,java.net.http.HttpResponse.BodyHandlers.ofString());
+            var data=s.json.readTree(response.body());
+            if(response.statusCode()!=200||data.path("code").asInt(-1)!=0||data.path("data").path("has_more").asBoolean())throw new IllegalStateException();
+            var rows=new ArrayList<Row>();
+            for(var item:data.path("data").path("items")){
+                var fields=item.path("fields");
+                java.util.function.Function<String,String> get=k->cell(fields,map.get(k).toString());
+                rows.add(new Row(get.apply("nameCol"),get.apply("spuCol"),get.apply("colorSizeCol"),get.apply("skuCol"),"",
+                    get.apply("priceCol"),get.apply("pointsCol")));
+            }
+            return rows;
+        }catch(Exception e){throw Store.bad("读取飞书失败，请检查授权、表格和行数（最多 300 行）");}
+    }
+    record Parsed(List<Row> rows){}
+    public record Import(@NotNull @Pattern(regexp="csv|feishu|ai_parse") String source,
+        @Size(max=300) List<@NotNull @Valid Row> rows,@Size(max=10000) String rawText) {}
+
+    @PostMapping("/product-library/import")
+    public Map<String,Object> batch(Principal user,@PathVariable String client,@Valid @RequestBody Import input){
+        s.access(client,user.getName());
+        List<Row> rows=input.rows();
+        if("feishu".equals(input.source())) rows=readFeishu(user,client);
+        if("ai_parse".equals(input.source())){
+            if(!ai.enabled()) throw Store.bad("未启用文本模型，请使用表格导入");
+            if(input.rawText()==null||input.rawText().isBlank())throw Store.bad("请填写商品资料");
+            try{
+                rows=ai.structured("提取商品表格，返回 JSON {rows:[{productName,spuCode,spec,sku,price,promoPrice,sellingPoint}]}。仅按资料提取，每个规格一行，不捏造价格或功效。",input.rawText(),Parsed.class).rows();
+            }catch(Exception e){throw Store.bad("商品解析失败，请核对文本或使用表格导入");}
+        }
+        var batch=new Batch("csv",rows);
+        if(!validator.validate(batch).isEmpty()) throw Store.bad("请检查商品名称、款号、规格编码及行数");
         Map<String,List<Row>> groups = new LinkedHashMap<>();
         for (Row row : batch.rows()) groups.computeIfAbsent(row.spuCode().trim(),k->new ArrayList<>()).add(row);
         List<Map<String,Object>> items = new ArrayList<>();
@@ -72,7 +140,7 @@ public class CatalogImportController {
             products.saveSpec(client,user.getName(),anchor.id(),Map.of("spuCode",code,"skus",skus,"points",points.stream().toList()),0);
             items.add(Map.of("productName",name,"spuCode",code,"skuCount",skus.size(),"anchorId",anchor.id()));
         }
-        return Map.of("ok",true,"source","csv","importedSpuCount",items.size(),"importedSkuCount",batch.rows().size(),
+        return Map.of("ok",true,"source",input.source(),"importedSpuCount",items.size(),"importedSkuCount",batch.rows().size(),
             "chargedPoints",0,"items",items);
     }
 }

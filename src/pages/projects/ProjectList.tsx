@@ -348,14 +348,14 @@ export default function ProjectList() {
 
           {viewMode === 'campaigns' ? (
             <div className="cmp-side-block" role="navigation" aria-label="按分团队筛选活动">
-              <div className="cmp-side-title">工作空间</div>
+              <div className="cmp-side-title">分团队范围</div>
               <button
                 type="button"
                 className={`cmp-side-navbtn${teamFilter === 'all' ? ' is-active' : ''}`}
                 onClick={() => setTeamFilter('all')}
               >
                 <Users size={15} aria-hidden="true" />
-                <span className="lbl">当前工作空间</span>
+                <span className="lbl">全部可见分团队</span>
                 <span className="cnt">{campaigns.length}</span>
               </button>
               {visibleSubTeams.map((t) => {
@@ -376,7 +376,7 @@ export default function ProjectList() {
                 );
               })}
               <Link
-                to="/team"
+                to="/team/groups"
                 style={{
                   marginTop: 8,
                   padding: '6px 10px',
@@ -385,7 +385,7 @@ export default function ProjectList() {
                   textDecoration: 'none',
                 }}
               >
-                管理团队成员 ›
+                管理分团队与互见权限 ›
               </Link>
             </div>
           ) : (
@@ -938,7 +938,7 @@ function CreateCampaignModal({
     setBusy(true);
     setErr('');
     try {
-      const created = await post<{ id: string; name: string }>(`/clients/${client.id}/gy-campaigns`, {
+      const created = await post<{ id: string; name: string }>(`/clients/${client.id}/campaigns`, {
         name: name.trim(),
         subTeamId: subTeamId || null,
         period: period.trim(),
@@ -982,7 +982,7 @@ function CreateCampaignModal({
           />
         </Field>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <Field label="归属空间" htmlFor="new-camp-team">
+          <Field label="归属分团队" htmlFor="new-camp-team">
             <GySelect
               id="new-camp-team"
               className="gy-select"
@@ -996,7 +996,7 @@ function CreateCampaignModal({
                   </option>
                 ))
               ) : (
-                <option value="">当前工作空间</option>
+                <option value="">默认品牌空间</option>
               )}
             </GySelect>
           </Field>

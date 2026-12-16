@@ -223,3 +223,108 @@
   color: var(--gy-text);
   font-variant-numeric: tabular-nums;
 }
+
+.bl-cards-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.bl-card.is-accent {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(236, 250, 245, 0.92));
+  border-color: rgba(54, 178, 133, 0.28);
+}
+.bl-card.is-accent strong {
+  color: #167957;
+}
+.bl-pricing-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bl-price-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--gy-hair);
+  font-size: 12px;
+  color: var(--gy-sec);
+}
+.bl-price-tag b {
+  font-weight: 600;
+  color: var(--gy-text);
+}
+.bl-ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bl-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.04);
+}
+.bl-seg button {
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gy-sec);
+  cursor: pointer;
+}
+.bl-seg button.is-active {
+  background: #fff;
+  color: var(--gy-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.bl-seg.is-sub button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.bl-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.bl-status.is-done {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--gy-text);
+}
+.bl-status.is-frozen {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+.bl-status.is-refund {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+.bl-subnote {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gy-meta);
+}
+.bl-table td.is-refund-num,
+.bl-table td.is-plus-num {
+  color: #047857;
+  font-weight: 600;
+}
+.bl-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .bl-cards-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

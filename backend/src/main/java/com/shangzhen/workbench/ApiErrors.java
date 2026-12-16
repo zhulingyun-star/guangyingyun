@@ -29,6 +29,10 @@ public class ApiErrors {
     }
     @ExceptionHandler(MaxUploadSizeExceededException.class) ResponseEntity<?> upload() {return ResponseEntity.status(413).body(Map.of("message","文件不得超过 100MB"));}
     /** 兜底：未覆盖异常统一 500，不向前端泄露内部细节 */
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    void disconnected() { /* Client stopped streaming the file. */ }
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    ResponseEntity<?> missing(){return ResponseEntity.status(404).body(Map.of("message","资源不存在"));}
     @ExceptionHandler(Exception.class) ResponseEntity<?> unknown(Exception e) {
         log.error("Unhandled API error", e);
         return ResponseEntity.status(500).body(Map.of("message", "服务暂时异常，请稍后重试"));

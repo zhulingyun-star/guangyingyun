@@ -1,8 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
-import { ChartNoAxesColumn, KeyRound, Plus, Users, UserRound } from 'lucide-react';
+import { ChartNoAxesColumn, KeyRound, Layers, Plus, Users, UserRound } from 'lucide-react';
 import { ROLES, useMe, useTeam } from './data';
 
-/** 团队管理左栏：成员与权限、角色与权限、工作负荷，下面是以前的分工联系人。 */
+/** 团队管理左栏：成员与权限、分团队与资产权限、角色与权限、工作负荷，下面是以前的分工联系人。 */
 export default function TeamSidebar() {
   const { pathname } = useLocation();
   const team = useTeam();
@@ -10,6 +10,7 @@ export default function TeamSidebar() {
   const members = team.data?.members ?? [];
   const views: [string, string, typeof Users, number | null][] = [
     ['/team', '成员与权限', Users, team.data ? members.length : null],
+    ['/team/groups', '分团队与资产权限', Layers, null],
     ['/team/roles', '角色与权限', KeyRound, ROLES.length],
     ['/team/workload', '工作负荷', ChartNoAxesColumn, null],
   ];

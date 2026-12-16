@@ -250,6 +250,7 @@ public class StoryFlowService {
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         Map<String,Object> card=flow.productCard(members.get(0),flow.assets(client));
         Map<String,Object> config=new LinkedHashMap<>(p.config());
+        clearSku(config);
         config.put("productAnchorId",members.get(0).id());config.put("productName",card.get("name"));config.put("productAssetIds",images.stream().map(Asset::id).toList());config.put("productCoverId",card.get("coverId"));
         config.remove("personaId");config.remove("personaName");
         flow.writeConfig(client,p,p.name(),config);
@@ -616,7 +617,7 @@ public class StoryFlowService {
         if(note.isEmpty()) note=jobs.isEmpty()?"首版：按已确认的剧本和分镜出片":"";
         if(note.isEmpty()) throw Store.bad("写一句这一版改了什么");
         if(note.length()>200) throw Store.bad("改动说明最多 200 字");
-        List<String> images=orderedImages(media.productMembers(client,anchorOf(p))).stream().map(Asset::id).toList();
+        List<String> images=renderImages(p,media.productMembers(client,anchorOf(p)));
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         // 每镜参考图接在商品图后面一起发（和出片词里写的编号一致），一共不超过 30 张
         List<String> all=imageOrder(images,b.shots());

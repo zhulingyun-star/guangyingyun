@@ -259,12 +259,18 @@ public class VideoLibraryService {
         v.put("projectFlow",flowOk);v.put("projectPath",flowOk?"/p/"+cur.id():legacyPath(cur));
         int no=c.numbers.getOrDefault(j.id(),j.revision());
         v.put("no",no);v.put("jobNo",j.revision());
+        v.put("compiledPrompt",str(snap.config().get("generationPrompt")));
         v.put("status",j.status());v.put("message",j.message());v.put("hasOutput",j.output());
         v.put("createdAt",j.created().toString());v.put("updatedAt",j.updated().toString());
         v.put("ratio",ratio(snap));v.put("resolution",resolution(snap));v.put("duration",snap.duration());
         v.put("note",str(snap.config().get("changeNote")));
         Map<String,Object> product=flow.productCard(c.assets.get(anchorOf(snap)),c.assets);
         if(product==null) product=flow.productCard(c.assets.get(anchorOf(cur)),c.assets);
+        if(product!=null && snap.config().containsKey("skuCode") && Objects.equals(product.get("anchorId"),anchorOf(snap))){
+            v.put("skuCode",snap.config().get("skuCode"));
+            v.put("skuLabel",snap.config().get("skuLabel"));
+            product.put("coverId",snap.config().get("skuImageId"));
+        }
         v.put("product",product==null?null:Map.of("anchorId",product.get("anchorId"),"name",product.get("name"),"coverId",Objects.toString(product.get("coverId"),"")));
         String hook="",persona=str(snap.config().get("personaName")),scene="",content="",dirTitle="",dirId=str(snap.config().get("directionId"));
         Map<String,Object> reference=null;
@@ -320,6 +326,13 @@ public class VideoLibraryService {
             Map<String,Object> v=item(c,j);if(v!=null) videos.add(v);
         }
         Map<String,Object> out=new LinkedHashMap<>();
+        var shared=new HashSet<>(s.db.queryForList("SELECT job_id FROM studio_publications WHERE client_id=?",String.class,client));
+        Map<String,String> campaigns=new HashMap<>();
+        s.db.query("SELECT l.project_id,c.id FROM gy_campaign_project l JOIN gy_campaign c ON c.id=l.campaign_id WHERE c.client_id=?",r->{campaigns.put(r.getString(1),r.getString(2));},client);
+        for(var v:videos){
+            v.put("campaignId",campaigns.get(v.get("projectId")));
+            v.put("publishedToAssetLib",shared.contains(v.get("id")));
+        }
         out.put("videos",videos);out.put("pendingVersions",pending);out.put("hooks",ProductLibraryService.HOOKS);
         return out;
     }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, CircleAlert, Film, Package, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
-import { friendlyError, post, request } from '../../api';
+import { friendlyError, post, put, request } from '../../api';
 import { useWorkspace } from '../../components/UI';
 import { Btn, Chip, Notice } from '../../gy/ui';
 import { folderPath, orderedFolders } from '../../gy/folders';
@@ -30,6 +30,7 @@ import {
 } from './data';
 import { useCampaigns, useRefreshCampaigns } from './campaignData';
 
+/** 新建页能选的：复刻、简易、故事。框架/专业模式彻底不再从这里新建，老的框架模式项目照常打开（ModeDetail）。 */
 type NewMode = Extract<Mode, 'REMAKE' | 'FRAMEWORK' | 'ONE_CLICK' | 'STORY'>;
 /** [key, 标题, 描述, tag, Icon, soon] */
 const MODES: [NewMode, string, string, string, typeof Film, boolean][] = [
@@ -125,9 +126,6 @@ function ProjectNewForm({ draftKey }: { draftKey: string }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [params] = useSearchParams();
-  const studio = useLocation().state?.studio as
-    {ratio: string; resolution: string; family: VideoFamily; approach: string} | undefined;
-  const [brief, setBrief] = useState<string>(studio?.approach ?? '');
   const { products, folders: productFolders, isPending: productsPending } = useLibrary();
   const { refs, folders: refFolders } = useReferenceLibrary();
   const { folders } = useProjectLibrary();
@@ -159,8 +157,8 @@ function ProjectNewForm({ draftKey }: { draftKey: string }) {
   const [derive, setDerive] = useState<Derive | ''>(draft?.derive ?? '');
   /** 故事：可选的参考视频（0 到 2 条） */
   const [storyRefs, setStoryRefs] = useState<string[]>(draft?.storyRefs ?? []);
-  const [rr, setRR] = useState(draft?.rr ?? (studio && {ratio: studio.ratio, resolution: studio.resolution}) ?? { ratio: '9:16', resolution: '720p' });
-  const [family, setFamily] = useState<VideoFamily>(draft?.family ?? studio?.family ?? 'seedance-2.5');
+  const [rr, setRR] = useState(draft?.rr ?? { ratio: '9:16', resolution: '720p' });
+  const [family, setFamily] = useState<VideoFamily>(draft?.family ?? 'seedance-2.5');
   const [folderId, setFolderId] = useState(draft?.folderId ?? params.get('folder') ?? '');
   const [name, setName] = useState(draft?.name ?? '');
   const [facts, setFacts] = useState(draft?.facts ?? '');
@@ -290,7 +288,6 @@ function ProjectNewForm({ draftKey }: { draftKey: string }) {
     try {
       const item = await post<ProjectItem>(`/clients/${client.id}/project-library/projects`, {
         campaignId: campaignId || null,
-        creativeBrief: [brief.trim(), mode === 'REMAKE' && derive && deriveHint(derive)].filter(Boolean).join('\n'),
         mode,
         productAnchorId: product.anchorId,
         referenceAssetId: mode === 'REMAKE' ? refId : null,
@@ -311,6 +308,17 @@ function ProjectNewForm({ draftKey }: { draftKey: string }) {
         refreshCampaigns(),
         cache.invalidateQueries({ queryKey: [client.id, 'projects'] }),
       ]);
+      if (mode === 'REMAKE' && derive && item.flow) {
+        // 契约：创建接口不收衍生方向，落地为方向步的「改编思路」预填
+        try {
+          await put(`/clients/${client.id}/projects/${item.id}/settings`, {
+            revision: item.revision,
+            approach: deriveHint(derive),
+          });
+        } catch {
+          notify(`项目已创建，衍生方向请到「方向」步手动补写`);
+        }
+      }
       notify(`项目「${item.name || finalName}」已创建`);
       try {
         sessionStorage.removeItem(draftKey);
@@ -367,17 +375,10 @@ function ProjectNewForm({ draftKey }: { draftKey: string }) {
               ))}
             </GySelect>
             <small className="pn-hint">
-              绑定活动项目后，本任务生成的全部成片会自动沉淀在该活动的「项目成片」下，按当前工作空间权限展示。
+              绑定活动项目后，本任务生成的全部成片会自动沉淀在该活动的「项目成片」下，默认仅本分团队及互见分团队可见。
             </small>
           </div>
 
-          <div className="pn-field">
-            <label htmlFor="pj-brief">创作要求（选填）</label>
-            <textarea id="pj-brief" className="gy-textarea" rows={3} value={brief}
-              onChange={e => setBrief(e.target.value)} maxLength={mode === 'REMAKE' ? 1500 : 2000}
-              placeholder="目标人群、使用场景、想突出的卖点" />
-            <small>供生成方向或脚本时参考，商品事实请单独核对。</small>
-          </div>
           <div className="pn-field">
             <label htmlFor="pj-name">创作任务名称</label>
             <input

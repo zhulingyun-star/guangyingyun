@@ -11,7 +11,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Radio, X } from 'lucide-react';
-import { friendlyError, post } from '../../api';
+import { cancelStudioBatch, friendlyError, post } from '../../api';
 import { useWorkspace } from '../../components/UI';
 import type { VideoItem } from '../library/data';
 import type { ProjectItem } from '../projects/data';
@@ -325,6 +325,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
     },
 
     cancelTask(taskId, notify) {
+      cancelStudioBatch(taskId);
       store.cancelled.add(taskId);
       store.stopProgressTimer(taskId);
       const nextTasks: Record<string, StudioGenerationTask[]> = {};
@@ -333,7 +334,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
       }
       store.snapshot = { ...store.snapshot, tasksByClient: nextTasks };
       store.emit();
-      notify?.('已取消该轮生成任务');
+      notify?.('已请求取消，已提交给供应商的任务可能继续执行');
     },
 
     dismissTask(taskId) {
@@ -458,7 +459,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
           const [res] = await Promise.all([
             post<Omit<GlobalDirectBatch, 'clientId' | 'mode' | 'roundNo' | 'createdAt'>>(
               `/clients/${cid}/direct-studio/generate`,
-              payload,
+              { ...payload, taskId },
             ),
             new Promise<void>((resolve) => window.setTimeout(resolve, minStageMs)),
           ]);

@@ -40,6 +40,10 @@ class CampaignDataTest {
         call(put(url+"/"+id+"/products"),Map.of("productAnchorIds",List.of(Store.id()))).andExpect(status().isBadRequest());
         String linked=json(call(post(base+"/project-library/projects"),Map.of("creativeBrief","突出轻便","campaignId",id,"mode","FRAMEWORK","productAnchorId",shoe,"ratio","9:16","resolution","720p","facts","灰白拼色网眼鞋面","factsConfirmed",true)).andExpect(status().isOk())).path("id").asText();
         call(get(url),null).andExpect(jsonPath("$.campaigns[0].skuCount").value(1));
+        as(viewer,get(url+"/"+id),null).andExpect(jsonPath("$.canEdit").value(false));
+        as(viewer,delete(url+"/"+id),null).andExpect(status().isForbidden());
+        as(maker,post(base+"/knowledge/documents"),Map.of("name","文档","content","示例")).andExpect(status().isForbidden());
+        call(get(base+"/project-library"),null).andExpect(jsonPath("$.projects[?(@.campaignId == '"+id+"')]").isNotEmpty());
         call(get(url+"/"+id),null).andExpect(jsonPath("$.tasks[0].id").value(linked)).andExpect(jsonPath("$.taskCount").value(1));
         call(delete(url+"/"+id),null).andExpect(status().isNoContent());
         call(get(base+"/projects/"+linked+"/flow"),null).andExpect(status().isOk()).andExpect(jsonPath("$.settings.approach").value("突出轻便"));
@@ -57,6 +61,60 @@ class CampaignDataTest {
         var profile=json(call(post(base+"/assets"),Map.of("kind","MODEL","name","模特","metadata",Map.of("style","复古"))).andExpect(status().isOk()));
         call(get(base+"/assets/"+profile.path("id").asText()+"/file"),null).andExpect(jsonPath("$.style").value("复古"));
     }
+    @Test void selectedSkuKeepsOnlyItsVerifiedImage() throws Exception {
+        var item=s.asset(client,shoe);
+        String second=Store.id();
+        s.db.update("INSERT INTO assets VALUES(?,?,?,?,?,?,?,?,?,?,?)",second,client,"b.png","PRODUCT",item.sku(),"","image/png",3,second+".png",s.write(item.metadata()),Store.now());
+        var rows=List.of(Map.of("spec","白色42","sku","W42","imageId",second),
+            Map.of("spec","黑色42","sku","B42","stock","缺货"));
+        call(put(base+"/product-groups/"+shoe+"/spec"),Map.of("spec",Map.of("skus",rows),"revision",0)).andExpect(status().isOk());
+        var body=new HashMap<String,Object>(Map.of("mode","FRAMEWORK","productAnchorId",shoe,"ratio","9:16",
+            "resolution","720p","facts","系带运动鞋","factsConfirmed",true,"skuCode","W42","skuImageId",second));
+        body.put("duration",30);
+        String url=base+"/project-library/projects";
+        var saved=json(call(post(url),body).andExpect(status().isOk()));
+        assertThat(saved.at("/product/sku").asText()).isEqualTo("W42");
+        var linked=s.project(client,saved.get("id").asText());
+        assertThat(linked.sku()).isEqualTo("W42");
+        assertThat(linked.duration()).isEqualTo(30);
+        assertThat(DirectionFlowService.planDuration(linked)).isEqualTo(30);
+        body.put("duration",20);
+        call(post(url),body).andExpect(status().isBadRequest());
+        body.put("duration",30);
+        assertThat(ProjectFlowService.renderImages(linked,List.of(item,s.asset(client,second)))).containsExactly(second);
+        assertThatThrownBy(()->ProjectFlowService.renderImages(linked,List.of(item))).hasMessageContaining("参考图");
+        body.put("skuImageId",shoe);
+        call(post(url),body).andExpect(status().isBadRequest());
+        body.put("skuCode","B42");
+        call(post(url),body).andExpect(status().isBadRequest());
+        body.put("skuCode","bad");
+        call(post(url),body).andExpect(status().isBadRequest());
+    }
+    @Test void studioDirectUsesRealCatalogAndNeverFakesVideo() throws Exception {
+        var body=Map.of("productAnchorId",shoe,"mode","ONE_CLICK","duration",15,"prompt","通勤鞋","includeKeyframes",true);
+        var path=base+"/direct-studio/";
+        call(post(path+"rewrite-prompt"),body).andExpect(status().isOk()).andExpect(jsonPath("$.rewrittenPrompt").isNotEmpty());
+        call(post(path+"preview"),body).andExpect(status().isOk()).andExpect(jsonPath("$.shots[0].keyframeAssetId").value(shoe));
+        call(post(path+"generate"),body).andExpect(status().isBadRequest());
+        as(viewer,post(path+"generate"),body).andExpect(status().isForbidden());
+        as(maker,post(path+"qc-tag"),body).andExpect(status().isForbidden());
+    }
+
+    @Test void studioGroupsAndAccess() throws Exception {
+        var body=Map.of("name","运营","description","春季","memberUsernames",List.of(maker));
+        String url=base+"/sub-teams";
+        as(maker,post(url),body).andExpect(status().isForbidden());
+        String gid=json(call(post(url),body).andExpect(status().isOk())).path("id").asText();
+        call(get(url),null).andExpect(jsonPath("$.subTeams[0].name").value("运营"));
+        String campaigns=base+"/gy-campaigns";
+        var activity=Map.of("name","春季上新","status","ACTIVE","period","三月","description","","subTeamId",gid);
+        String id=json(call(post(campaigns),activity).andExpect(status().isOk())).path("id").asText();
+        as(maker,get(campaigns+"/"+id),null).andExpect(jsonPath("$.canEdit").value(true));
+        as(viewer,get(campaigns+"/"+id),null).andExpect(status().isNotFound());
+        as(viewer,delete(campaigns+"/"+id),null).andExpect(status().isForbidden());
+        call(get(base+"/integrations/feishu"),null).andExpect(jsonPath("$.mapping.skuCol").value("SKU编码"));
+    }
+
     @BeforeEach void setup() throws Exception {
         client=Store.id();shoe=Store.id();base="/api/clients/"+client;no=0;tag=Long.toString(System.nanoTime(),36);
         s.db.update("INSERT INTO clients VALUES(?,?,?,?,?)",client,"admin","投流测试","鞋子",Store.now());

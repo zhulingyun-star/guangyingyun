@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { put, request } from '../../api';
+import { friendlyError, post, put, request } from '../../api';
 import { useWorkspace } from '../../components/UI';
 import { Btn, Card, Dialog, Field, Notice } from '../../gy/ui';
 import {
@@ -46,6 +46,7 @@ export default function Members() {
   const events = useTeamEvents(canManage);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<Role | ''>('');
+  const [relayOpen, setRelayOpen] = useState(false);
   // 头像菜单「设置」进来时（?settings=password）直接打开改密码
   const ownPw = params.get('settings') === 'password';
   const setOwnPw = (v: boolean) => {
@@ -110,10 +111,23 @@ export default function Members() {
         </div>
         <div className="tm-actions">
           {canManage && (
-            <button type="button" className="btn-dark" onClick={() => navigate('/team/new')}>
-              <I n="plus" size="sm" />
-              <span>新增成员</span>
-            </button>
+            <>
+              <button type="button" className="btn-outline" onClick={() => setRelayOpen(true)}>
+                <span>上游中转通道</span>
+              </button>
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => navigate('/team/groups?new=1')}
+              >
+                <I n="layers" size="sm" />
+                <span>新建团队</span>
+              </button>
+              <button type="button" className="btn-dark" onClick={() => navigate('/team/new')}>
+                <I n="plus" size="sm" />
+                <span>新增成员</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -228,6 +242,7 @@ export default function Members() {
                   <th>账号</th>
                   <th>角色</th>
                   <th>负责客户空间</th>
+                  <th>所属分团队</th>
                   <th className="num">本周成片</th>
                   <th className="num">本周积分消耗</th>
                   <th className="num">累计成片</th>
@@ -271,6 +286,13 @@ export default function Members() {
                           ? m.clients.map((c) => c.name).join('、')
                           : '还没分客户'}
                     </td>
+                    <td className="m-clients">
+                      {m.subTeams && m.subTeams.length > 0
+                        ? m.subTeams.map((t) => t.name).join('、')
+                        : m.role === 'ADMIN'
+                          ? '全部分团队可见'
+                          : '未分配分团队'}
+                    </td>
                     <td className="num">
                       <b className="cell-strong">{m.outputWeek ?? 0}</b>
                     </td>
@@ -301,7 +323,7 @@ export default function Members() {
                 ))}
                 {!rows.length && (
                   <tr>
-                    <td colSpan={9} className="m-empty">
+                    <td colSpan={11} className="m-empty">
                       没有找到匹配的成员
                     </td>
                   </tr>
@@ -390,7 +412,160 @@ export default function Members() {
         />
       )}
       {ownPw && <OwnPassword onClose={() => setOwnPw(false)} />}
+      {relayOpen && canManage && <RelayChannelDialog onClose={() => setRelayOpen(false)} />}
     </TeamFrame>
+  );
+}
+
+interface RelayChannelInfo {
+  id: 'CLOUD_POOL' | 'OFFICIAL_KEY';
+  name: string;
+  status: string;
+  latencyMs: number;
+  successRate: number;
+  activeNodes: number;
+  note: string;
+}
+
+interface RelayConfigResp {
+  primaryChannel: 'CLOUD_POOL' | 'OFFICIAL_KEY';
+  autoFailover: boolean;
+  timeoutSec: number;
+  maxRetries: number;
+  channels: RelayChannelInfo[];
+  lastSwitchAt: string;
+  lastSwitchReason: string;
+}
+
+function RelayChannelDialog({ onClose }: { onClose: () => void }) {
+  const { notify } = useWorkspace();
+  const [cfg, setCfg] = useState<RelayConfigResp | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    void request<RelayConfigResp>('/system/relay-config')
+      .then((d) => setCfg(d))
+      .catch((e) => setErr(friendlyError(e)));
+  }, []);
+
+  const updateCfg = async (patch: Partial<RelayConfigResp> & { reason?: string }) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const next = await put<RelayConfigResp>('/system/relay-config', patch);
+      setCfg(next);
+      notify(
+        `中转通道已更新：当前主通道为「${next.primaryChannel === 'CLOUD_POOL' ? '云信自建号池中转' : '官方直连 API Key'}」`,
+      );
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runFailoverTest = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      const next = await post<RelayConfigResp>('/system/relay-config/failover-test', {});
+      setCfg(next);
+      notify(next.lastSwitchReason || '容灾演练切换已完成');
+    } catch (e) {
+      setErr(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      title="自建云信号池与官方 Key 中转管理"
+      width={660}
+      onClose={onClose}
+      footer={
+        <>
+          <Btn variant="secondary" busy={busy} disabled={!cfg} onClick={() => void runFailoverTest()}>
+            模拟上游异常并演练自动切换
+          </Btn>
+          <Btn variant="primary" onClick={onClose}>
+            完成
+          </Btn>
+        </>
+      }
+    >
+      {err && <Notice tone="error">{err}</Notice>}
+      {!cfg ? (
+        <p className="gy-muted">正在读取通道状态…</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 14 }}>
+          <Notice tone="info">
+            最近调度记录：{cfg.lastSwitchReason}（{cfg.lastSwitchAt.replace('T', ' ').slice(0, 16)}）
+          </Notice>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            {cfg.channels.map((ch) => {
+              const active = cfg.primaryChannel === ch.id;
+              return (
+                <div
+                  key={ch.id}
+                  style={{
+                    border: active ? '1.5px solid #0f172a' : '1px solid rgba(15,23,42,0.12)',
+                    borderRadius: 12,
+                    padding: 14,
+                    background: active ? 'rgba(15,23,42,0.03)' : 'rgba(255,255,255,0.8)',
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <b style={{ fontSize: 14 }}>{ch.name}</b>
+                    <span className={`gy-pill ${active ? 'ok' : 'idle'}`}>
+                      {active ? '主通道运行中' : '热备待命'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#475569', display: 'flex', gap: 12 }}>
+                    <span>平均延迟 {ch.latencyMs}ms</span>
+                    <span>成功率 {ch.successRate}%</span>
+                    <span>节点 {ch.activeNodes}</span>
+                  </div>
+                  <small className="gy-muted">{ch.note}</small>
+                  <Btn
+                    size="xs"
+                    variant={active ? 'ghost' : 'primary'}
+                    disabled={active || busy}
+                    onClick={() =>
+                      void updateCfg({
+                        primaryChannel: ch.id,
+                        reason: `管理员手动切换主通道至「${ch.name}」`,
+                      })
+                    }
+                  >
+                    {active ? '当前为主承载通道' : '切换为主通道'}
+                  </Btn>
+                </div>
+              );
+            })}
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={cfg.autoFailover}
+              disabled={busy}
+              onChange={(e) =>
+                void updateCfg({
+                  autoFailover: e.target.checked,
+                  reason: e.target.checked ? '管理员开启异常自动容灾切换' : '管理员关闭自动容灾切换',
+                })
+              }
+            />
+            <span>
+              启用自动熔断容灾（上游超时超过 {cfg.timeoutSec}s 或连续重试 {cfg.maxRetries} 次失败时，自动切换至备用通道并保障任务不中断）
+            </span>
+          </label>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -510,6 +685,16 @@ function MemberDrawer({ m, data, onClose }: { m: Member; data: TeamData; onClose
                 disabled={!can}
               />
             )}
+          </div>
+          <div>
+            <span className="gy-label">所属分团队</span>
+            <span className="gy-muted">
+              {m.subTeams && m.subTeams.length > 0
+                ? m.subTeams.map((t) => t.name).join('、')
+                : m.role === 'ADMIN'
+                  ? '管理员默认可查看品牌下全部分团队活动与视频资产。'
+                  : '尚未分配分团队，可在「分团队与资产权限」中进行分配。'}
+            </span>
           </div>
           {can && !m.you && !m.owner && (
             <div className="gy-tm-acct">

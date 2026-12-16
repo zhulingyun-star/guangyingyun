@@ -266,6 +266,10 @@ export default function Shell({
   );
 }
 
+/** 旧页面在新框架里的容器：沿用旧样式，只去掉与左栏重复的页内导航。 */
+export function Legacy({ page }: { page: ReactNode }) {
+  return <div className="gy-legacy">{page}</div>;
+}
 
 /** 客户空间切换（顶栏「客户 Nike 鞋服组 ⌄」）：和头像菜单同款的弹层，不用浏览器原生下拉 */
 function ClientMenu({

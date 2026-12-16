@@ -160,6 +160,7 @@ public class SuggestionService {
             Map<String,Object> v=meta.get(r.getString("job_id"));
             Map<String,Object> job=new LinkedHashMap<>();job.put("id",r.getString("job_id"));
             if(v!=null){Map<?,?> p=(Map<?,?>)v.get("product");job.put("standardName",v.get("standardName"));job.put("title",v.get("projectName")+" · 第 "+v.get("no")+" 版");
+                job.put("productAnchorId",p==null?null:p.get("anchorId"));job.put("skuCode",v.get("skuCode"));
                 job.put("productName",p==null?"商品不在了":p.get("name"));job.put("coverId",p==null?null:p.get("coverId"));}
             else job.put("title","成片不在了");
             m.put("job",job);

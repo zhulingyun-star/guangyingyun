@@ -67,10 +67,32 @@ export class ApiError extends Error {
   }
 }
 
+const cancelled = new Set<string>();
+export function cancelStudioBatch(taskId: string) {
+  cancelled.add(taskId);
+}
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  // AI Studio 原型专用操作没有对应的 Spring API，避免向服务器发送无效请求。
-  if (path.includes('/direct-studio/') || path.endsWith('/publish-asset')) {
-    throw new ApiError(501, '此操作尚未接入，请在项目详情中操作。');
+  // Preserve the studio's single asynchronous batch response over Spring's persistent jobs.
+  path = path.replace(/^(\/clients\/[^/]+)\/campaigns(?=\/|$|\?)/, '$1/gy-campaigns');
+  if (path.endsWith('/direct-studio/generate') && options.method === 'POST') {
+    const input = JSON.parse(String(options.body));
+    const taskId = input.taskId;
+    const submitted = await request<{jobIds:string[];batchId:string;relayChannel:string;chargedPoints:number}>(path+'?submit=1', options);
+    const resultPath = path.slice(0,-8)+'results?ids='+submitted.jobIds.map(encodeURIComponent).join(',');
+    for (let attempt=0;attempt<600;attempt++) {
+      await new Promise(resolve => setTimeout(resolve,attempt<10 ? 1500 : 4000));
+      if (taskId && cancelled.delete(taskId)) {
+        const client = path.split('/')[2];
+        await Promise.allSettled(submitted.jobIds.map(id=>post('/clients/'+client+'/jobs/'+id+'/cancel',{})));
+        throw new Error('已停止等待本轮任务');
+      }
+      const result = await request<{pending:boolean;videos?:unknown[]}>(resultPath);
+      if (!result.pending) {
+        if (result.videos?.length !== submitted.jobIds.length) throw new Error('成片仍在入库，请稍后到资产库查看。');
+        return {...submitted,...result,meta:{...input,family:input.videoFamily,appliedKnowledgeNames:[],guardWarnings:[]}} as T;
+      }
+    }
+    throw new Error('任务仍在后台运行，请到资产库查看，避免重复提交。');
   }
   const method = options.method ?? 'GET';
   if (!['GET', 'HEAD'].includes(method) && !csrf) {
@@ -104,7 +126,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     if (res.status === 403) csrf = null;
     throw new ApiError(res.status, friendlyError(message, res.status));
   }
-  if (res.status === 204) return undefined as T;
+  if (res.status === 204 || res.headers.get('content-length') === '0') return undefined as T;
   try {
     return (await res.json()) as T;
   } catch (err) {

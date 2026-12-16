@@ -23,7 +23,8 @@ public class ProjectFlowController {
     public record Rename(@NotNull @Size(max=200) String name,@Min(0) int revision) {}
     public record Create(@NotBlank @Size(max=20) String mode,@NotBlank @Size(max=36) String productAnchorId,@Size(max=36) String referenceAssetId,
         @NotBlank @Size(max=10) String ratio,@NotBlank @Size(max=10) String resolution,@Size(max=36) String folderId,@Size(max=200) String name,
-        @NotNull @Size(max=8000) String facts,boolean factsConfirmed,@Size(max=2) List<@Size(max=36) String> referenceAssetIds,@Size(max=20) String videoFamily,@Size(max=36) String campaignId,@Size(max=2000) String creativeBrief) {}
+        @NotNull @Size(max=8000) String facts,boolean factsConfirmed,@Size(max=2) List<@Size(max=36) String> referenceAssetIds,@Size(max=20) String videoFamily,@Size(max=36) String campaignId,@Size(max=2000) String creativeBrief,
+        @Size(max=60) String skuCode,@Size(max=36) String skuImageId,Integer duration) {}
     public record Settings(@Min(0) int revision,@Size(max=200) String name,@Size(max=10) String ratio,@Size(max=10) String resolution,
         @Size(max=36) String personaId,@Size(max=60) String personaName,@Size(max=2000) String approach,Integer duration,@Size(max=12) Map<String,Object> oneClick,@Size(max=10) String closing) {}
     public record ProductChange(@NotBlank @Size(max=36) String anchorId,@Min(0) int revision) {}
@@ -54,8 +55,8 @@ public class ProjectFlowController {
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/project-library/projects") Map<String,Object> create(Principal u,@PathVariable String client,@Valid @RequestBody Create b){
         s.access(client,u.getName());
-        if (b.campaignId()!=null) GyCampaignController.check(s,client,b.campaignId());
-        var item = flow.create(client,u.getName(),new ProjectFlowService.CreateInput(b.mode(),b.productAnchorId(),b.referenceAssetId(),b.ratio(),b.resolution(),b.folderId(),b.name(),b.facts(),b.factsConfirmed(),b.referenceAssetIds(),b.videoFamily()),b.creativeBrief());
+        if (b.campaignId()!=null) GyCampaignController.check(s,client,b.campaignId(),u.getName());
+        var item = flow.create(client,u.getName(),new ProjectFlowService.CreateInput(b.mode(),b.productAnchorId(),b.referenceAssetId(),b.ratio(),b.resolution(),b.folderId(),b.name(),b.facts(),b.factsConfirmed(),b.referenceAssetIds(),b.videoFamily()),b.creativeBrief(),b.skuCode(),b.skuImageId(),b.duration());
         if (b.campaignId()!=null) s.db.update("INSERT INTO gy_campaign_project VALUES (?,?)",b.campaignId(),item.get("id"));
         return item;
     }

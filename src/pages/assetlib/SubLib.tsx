@@ -591,7 +591,7 @@ const shortModelName = (name: string) => name.split(/[·\-—|/]/)[0]?.trim() ||
               return (
                 <article key={it.id} className="sl-card">
                   <div className="sl-img">
-                    {it.mime === 'application/json' ? (<span>{kind === 'bgm' ? '音乐收藏记录' : '文字设定'}</span>) : kind === 'voices' || kind === 'bgm' ? (
+                    {kind === 'voices' || kind === 'bgm' ? (
                       <audio src={fileUrl(client.id, it.id)} controls preload="metadata" />
                     ) : it.mime.startsWith('image/') ? (
                       <img src={fileUrl(client.id, it.id)} alt="" loading="lazy" />

@@ -27,6 +27,7 @@ import {
   UserRound,
   Volume2,
   VolumeX,
+  Wand2,
   X,
 } from 'lucide-react';
 import { fileUrl, friendlyError, post, request } from '../../api';
@@ -329,6 +330,9 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const [draft, setDraft] = useState<PreviewDraft | null>(null);
   const [redrawingKey, setRedrawingKey] = useState<string | null>(null);
   const [busyPreview, setBusyPreview] = useState(false);
+  const [rewritingPrompt, setRewritingPrompt] = useState(false);
+  const [rewriteAttempt, setRewriteAttempt] = useState(0);
+  const [prevPromptBeforeAi, setPrevPromptBeforeAi] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
   const [focusedVideoId, setFocusedVideoId] = useState<string | undefined>(undefined);
@@ -467,8 +471,10 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   // 复刻模式自动预选首条参考视频
   useEffect(() => {
     if (mode !== 'REMAKE' || referenceAssetId || localFolder || !refs.length) return;
-    setReferenceAssetId(refs[0].assetId);
-  }, [mode, referenceAssetId, localFolder, refs]);
+    const wanted = params.get('reference') || params.get('refId');
+    const match = wanted ? refs.find(ref => ref.assetId === wanted) : refs[0];
+    if (match) setReferenceAssetId(match.assetId);
+  }, [mode, referenceAssetId, localFolder, refs, params]);
 
   // URL 携带 campaign 时自动选中
   useEffect(() => {
@@ -834,6 +840,48 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     return true;
   };
 
+  // 灵感乍现：空输入时基于商品库解析细节随机生成创意方向；用户已有输入时则严格以用户创意为最高优先级润色
+  const handleAiRewritePrompt = async () => {
+    if (rewritingPrompt) return;
+    setRewritingPrompt(true);
+    setErr('');
+    const snapshot = prompt;
+    const isRefiningUser = Boolean(prompt.trim()) && promptSource === 'user';
+    try {
+      const res = await post<{ rewrittenPrompt: string; angleLabel: string }>(
+        `/clients/${client.id}/direct-studio/rewrite-prompt`,
+        {
+          prompt: isRefiningUser ? prompt : '',
+          promptSource: isRefiningUser ? 'user' : 'ai',
+          productKnowledge: productKnowledgeLines.join('；'),
+          productAnchorId: pickedProduct?.anchorId ?? pickedCatalogItems[0]?.anchorId ?? '',
+          productNames: pickedCatalogItems.map((x) =>
+            x.level === 'SKU' && x.specLabel ? `${x.productName}（${x.specLabel}）` : x.productName,
+          ),
+          mode,
+          shootStyle,
+          channel,
+          duration,
+          brandExclusiveOnly,
+          attempt: rewriteAttempt,
+        },
+      );
+      setPrevPromptBeforeAi(snapshot);
+      setPrompt(res.rewrittenPrompt);
+      setPromptSource(isRefiningUser ? 'user' : 'ai');
+      setRewriteAttempt((n) => n + 1);
+      notify(
+        isRefiningUser
+          ? `已保留你的核心创意并按「${res.angleLabel}」优化表达`
+          : `灵感乍现：已基于商品库细节生成「${res.angleLabel}」方向，可再点换一组随机灵感`,
+      );
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setRewritingPrompt(false);
+    }
+  };
+
   // 第 1 步（可选防废片审核）：在右侧画布展开提示词与可选分镜出镜图审核
   const handlePreviewPrompt = async () => {
     if (!validateBeforeRun()) return;
@@ -949,19 +997,11 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       setSkuModalOpen(true);
       return;
     }
-    const config = buildRequestPayload();
-    if (liveMode) return setErr('当前服务仅支持视频项目，请关闭 Live 模式。');
-    if (config.productAnchorIds.length !== 1) return setErr('每个项目请只选择一个商品。');
-    const query = new URLSearchParams({
-      mode: mode === 'ONE_CLICK' ? 'oneclick' : mode.toLowerCase(),
-      product: config.productAnchorIds[0],
-    });
-    if (campaignId) query.set('campaign', campaignId);
-    if (config.referenceAssetId) query.set('reference', config.referenceAssetId);
-    const approach = [config.prompt, config.audienceAngle, config.storySetup, config.productKnowledge]
-      .filter(Boolean).join('\n');
-    if (approach.length > 2000) return setErr('创作要求和商品知识合计不能超过 2000 字。');
-    navigate('/p/new?' + query, {state: {studio: {ratio, resolution, family, approach}}});
+    if (reviewPromptFirst) {
+      void handlePreviewPrompt();
+    } else {
+      handleGenerateVideos(false);
+    }
   };
 
   const replaceVideosInBatches = (updated: VideoItem[]) => {
@@ -1143,7 +1183,14 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
         issueTags,
         issueNote,
       });
-      if (res.video) replaceVideosInBatches([res.video]);
+      if (res.video) {
+        replaceVideosInBatches([res.video]);
+        if (res.video.id !== videoId) {
+          setActiveBatchId(null);
+          setFocusedHistoryVideo(res.video);
+          setFocusedVideoId(res.video.id);
+        }
+      }
       await cache.invalidateQueries({ queryKey: [client.id, 'video-library'] });
       notify(`已完成局部片段重生成（更新至 v${res.revision}），其余镜头已保持一致`);
     } catch (e) {
@@ -1285,7 +1332,17 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const backTo = fromCampaign ? `/campaigns/${fromCampaign}` : '/home';
   const backLabel = fromCampaign ? '返回活动项目' : '返回首页';
 
-  const primaryCtaLabel = pickedCatalogItems.length ? '确认商品与项目设置' : '选择商品开始创作';
+  const primaryCtaLabel = busyPreview
+    ? '正在编排脚本与分镜…'
+    : pickedCatalogItems.length === 0
+      ? '选择商品开始创作'
+      : reviewPromptFirst
+        ? spec.allowKeyframes && includeKeyframes
+          ? '生成脚本与出镜图（0 积分）'
+          : '先生成提示词审核（0 积分）'
+        : liveMode
+          ? `生成 ${count} 条 Live 实况图`
+          : `生成 ${count} 条视频成片`;
 
   return (
     <section className="dz-view ss-shell is-unified">
@@ -1459,8 +1516,45 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
                 {/* 主画布底部轻操作栏：灵感乍现 + 撤销 + 字数与快捷键 */}
                 <div className="ds-prompt-hero-foot">
+                  <div className="ds-prompt-hero-actions">
+                    <button
+                      type="button"
+                      className="ds-spark-btn"
+                      disabled={rewritingPrompt}
+                      title={
+                        prompt.trim() && promptSource === 'user'
+                          ? '严格以你输入的创意为核心，结合商品库细节进行润色'
+                          : '基于商品库解析细节，由 AI 随机提供创意方向与灵感'
+                      }
+                      onClick={() => void handleAiRewritePrompt()}
+                    >
+                      <Wand2 size={12} aria-hidden="true" />
+                      <span>
+                        {rewritingPrompt
+                          ? '构思中…'
+                          : prompt.trim() && promptSource === 'user'
+                            ? 'AI 润色'
+                            : '灵感乍现'}
+                      </span>
+                    </button>
+                    {prevPromptBeforeAi !== null && (
+                      <button
+                        type="button"
+                        className="ds-ghost-mini-btn"
+                        title="撤销本次灵感乍现"
+                        onClick={() => {
+                          setPrompt(prevPromptBeforeAi);
+                          setPromptSource(prevPromptBeforeAi.trim() ? 'user' : 'empty');
+                          setPrevPromptBeforeAi(null);
+                        }}
+                      >
+                        <RotateCcw size={11} aria-hidden="true" />
+                        <span>撤销</span>
+                      </button>
+                    )}
+                  </div>
                   <span className="ds-prompt-hero-count num" title="按 Cmd/Ctrl + Enter 快速生成">
-                    {prompt.length > 0 ? `${prompt.length}/600` : '⌘↵ 下一步'}
+                    {prompt.length > 0 ? `${prompt.length}/600` : '⌘↵ 生成'}
                   </span>
                 </div>
               </div>
@@ -1693,7 +1787,6 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
           {/* 左侧底部雕塑感主发起区（不重复啰嗦规格，只留模型与积分） */}
           <footer className="ss-rail-foot">
-            <small>下一步带入商品、活动、参考视频、创意、画幅、分辨率和模型。其他参数请在项目中重新确认。</small>
             {err && (
               <div className="ss-err" role="alert">
                 {err}
@@ -1706,7 +1799,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                   {currentModel.name} · {resolution}
                 </span>
                 <strong className="num">
-                  下一步核对，暂不扣费
+                  {reviewPromptFirst ? '脚本审核 0 积分' : `预计 ${count} 积分`}
                 </strong>
               </div>
 

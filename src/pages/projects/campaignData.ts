@@ -80,7 +80,7 @@ export function useCampaigns() {
   const { client } = useWorkspace();
   return useQuery({
     queryKey: [client.id, 'campaigns'],
-    queryFn: () => request<CampaignListResp>(`/clients/${client.id}/gy-campaigns`),
+    queryFn: () => request<CampaignListResp>(`/clients/${client.id}/campaigns`),
   });
 }
 
@@ -88,7 +88,7 @@ export function useCampaignDetail(campId?: string) {
   const { client } = useWorkspace();
   return useQuery({
     queryKey: [client.id, 'campaign-detail', campId],
-    queryFn: () => request<CampaignItem>(`/clients/${client.id}/gy-campaigns/${campId}`),
+    queryFn: () => request<CampaignItem>(`/clients/${client.id}/campaigns/${campId}`),
     enabled: !!campId,
   });
 }
@@ -103,5 +103,27 @@ export function useRefreshCampaigns() {
       cache.invalidateQueries({ queryKey: [client.id, 'project-library'] }),
       cache.invalidateQueries({ queryKey: [client.id, 'video-library'] }),
       cache.invalidateQueries({ queryKey: [client.id, 'sub-teams'] }),
+    ]);
+}
+
+export function useSubTeams() {
+  const { client } = useWorkspace();
+  return useQuery({
+    queryKey: [client.id, 'sub-teams'],
+    queryFn: () => request<SubTeamsPayload>(`/clients/${client.id}/sub-teams`),
+  });
+}
+
+export function useRefreshSubTeams() {
+  const { client } = useWorkspace();
+  const cache = useQueryClient();
+  return () =>
+    Promise.all([
+      cache.invalidateQueries({ queryKey: [client.id, 'sub-teams'] }),
+      cache.invalidateQueries({ queryKey: [client.id, 'campaigns'] }),
+      cache.invalidateQueries({ queryKey: [client.id, 'campaign-detail'] }),
+      cache.invalidateQueries({ queryKey: [client.id, 'project-library'] }),
+      cache.invalidateQueries({ queryKey: [client.id, 'video-library'] }),
+      cache.invalidateQueries({ queryKey: ['team'] }),
     ]);
 }

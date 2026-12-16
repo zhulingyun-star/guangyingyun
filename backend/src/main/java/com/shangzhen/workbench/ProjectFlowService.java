@@ -121,6 +121,49 @@ public class ProjectFlowService {
         images.sort(Comparator.comparing(a->!a.id().equals(cover)));
         return images;
     }
+    // SKU references are pinned to a specific asset, even if the SPU cover changes later.
+    static List<String> renderImages(Project p,List<Asset> members){
+        var ids=orderedImages(members).stream().map(Asset::id).toList();
+        String pinned=str(p.config().get("skuImageId"));
+        if(pinned.isBlank()) return ids;
+        if(!ids.contains(pinned)) throw Store.bad("规格参考图已移除，请重新选择商品和规格");
+        return List.of(pinned);
+    }
+    private void bindSku(String client,String anchor,List<Asset> images,Map<String,Object> config,String code,String requestedImage){
+        if(str(code).isBlank()){
+            if(!str(requestedImage).isBlank()) throw Store.bad("请先选择规格");
+            return;
+        }
+        var spec=(Map<?,?>)products.spec(client,anchor).get("spec");
+        List<?> rows=spec.get("skus") instanceof List<?> list?list:List.of();
+        var matches=rows.stream().filter(r->r instanceof Map<?,?> row && code.equals(row.get("sku"))).toList();
+        if(matches.size()!=1) throw Store.bad("该 SKU 不存在或编码重复，请核对商品档案");
+        var row=(Map<?,?>)matches.get(0);
+        if("缺货".equals(row.get("stock"))) throw Store.bad("当前规格缺货，请选择其他规格");
+        String bound=str(row.get("imageId"));
+        String image=bound.isBlank()?str(requestedImage):bound;
+        if(images.stream().noneMatch(a->a.id().equals(image)) ||
+            (!str(requestedImage).isBlank()&&!requestedImage.equals(image)))
+            throw Store.bad("规格参考图不匹配，请刷新商品后重新选择");
+        config.put("skuCode",code);
+        config.put("skuLabel",str(row.get("spec")));
+        config.put("skuImageId",image);
+        config.put("productAssetIds",List.of(image));
+        config.put("productCoverId",image);
+    }
+    static void clearSku(Map<String,Object> config){
+        for(String key:List.of("skuCode","skuImageId","skuLabel")) config.remove(key);
+    }
+    private Map<String,Object> projectProduct(Project p,Map<String,Asset> assets){
+        var card=productCard(assets.get(anchorOf(p)),assets);
+        if(card!=null && p.config().containsKey("skuCode")){
+            card.put("sku",p.config().get("skuCode"));
+            card.put("spec",p.config().get("skuLabel"));
+            card.put("coverId",p.config().get("skuImageId"));
+            card.put("imageIds",productImages(p));
+        }
+        return card;
+    }
     String referenceName(String client,Asset ref){
         String display=s.db.query("SELECT display_name FROM reference_profiles WHERE client_id=? AND asset_id=?",(r,n)->r.getString(1),client,ref.id()).stream().filter(Objects::nonNull).findFirst().orElse("");
         return display.isBlank()?ref.name():display;
@@ -130,7 +173,7 @@ public class ProjectFlowService {
         boolean flow=flowable(p,assets);
         m.put("id",p.id());m.put("name",p.name());m.put("revision",p.revision());m.put("mode",mode(p));m.put("flow",flow);m.put("legacyPath",legacyPath(p));
         m.put("folderId",folders.get(p.id()));m.put("pinned",Boolean.TRUE.equals(p.config().get("pinned")));
-        m.put("product",productCard(assets.get(anchorOf(p)),assets));
+        m.put("product",projectProduct(p,assets));
         Asset ref=assets.get(referenceId(p));
         m.put("reference",ref==null||!ref.kind().equals("REFERENCE")?null:Map.of("assetId",ref.id(),"name",refNames.getOrDefault(ref.id(),"").isBlank()?ref.name():refNames.get(ref.id())));
         m.put("ratio",ratio(p));m.put("resolution",resolution(p));m.put("duration",p.duration());m.put("status",p.status());
@@ -143,6 +186,8 @@ public class ProjectFlowService {
         long review=mine.stream().filter(j->j.output()&&!verdicts.containsKey(j.id())).count();
         long usable=mine.stream().filter(j->verdicts.containsKey(j.id())&&"USABLE".equals(verdicts.get(j.id()).get("use"))).count();
         Map<String,Object> v=new LinkedHashMap<>();v.put("count",mine.size());v.put("running",running);v.put("unreviewed",review);v.put("usable",usable);v.put("latestStatus",mine.isEmpty()?null:mine.get(0).status());
+        mine.stream().filter(j->Set.of("QUEUED","RUNNING").contains(j.status())).findFirst()
+            .ifPresent(j->v.put("progress",j.progress()));
         m.put("versions",v);
         String updated=p.updatedAt().toString();for(JobRow j:mine) if(j.updated().compareTo(updated)>0) updated=j.updated();
         m.put("updatedAt",updated);m.put("createdAt",p.createdAt().toString());
@@ -219,7 +264,15 @@ public class ProjectFlowService {
     public Map<String,Object> library(String client){
         List<Project> all=s.db.query("SELECT * FROM projects WHERE client_id=? ORDER BY updated_at DESC",s.projects,client);
         Map<String,Object> out=new LinkedHashMap<>();
-        out.put("folders",folderRules.list(client));out.put("projects",items(client,all));
+        out.put("folders",folderRules.list(client));
+        var rows=items(client,all);
+        Map<String,Map<String,Object>> byId=new HashMap<>();
+        for(var row:rows) byId.put(str(row.get("id")),row);
+        s.db.query("SELECT l.project_id,c.id,c.name FROM gy_campaign_project l JOIN gy_campaign c ON c.id=l.campaign_id WHERE c.client_id=?",rs->{
+            var row=byId.get(rs.getString(1));
+            if(row!=null){row.put("campaignId",rs.getString(2));row.put("campaignName",rs.getString(3));}
+        },client);
+        out.put("projects",rows);
         out.put("videoEnabled",video.enabled());out.put("aiEnabled",ai.enabled());
         return out;
     }
@@ -245,10 +298,10 @@ public class ProjectFlowService {
     // ---------- 新建 ----------
     @Transactional
     public Map<String,Object> create(String client,String user,CreateInput in){
-        return create(client,user,in,null);
+        return create(client,user,in,null,null,null,null);
     }
     @Transactional
-    public Map<String,Object> create(String client,String user,CreateInput in,String creativeBrief){
+    public Map<String,Object> create(String client,String user,CreateInput in,String creativeBrief,String skuCode,String skuImageId,Integer requestedDuration){
         String mode=Objects.toString(in.mode(),"");
         if(!MODES.containsKey(mode)) throw Store.bad("创作方式只能选视频二创、框架模式、一键成片或故事");
         String ratio=pick(in.ratio(),RATIOS,"画幅只能选竖屏 9:16 或横屏 16:9"),resolution=pick(in.resolution(),RESOLUTIONS,"分辨率只能选 480p、720p 或 1080p");
@@ -269,6 +322,11 @@ public class ProjectFlowService {
         Map<String,Object> config=new LinkedHashMap<>();
         config.put("flowVersion",2);config.put("createdBy",user);config.put("productAnchorId",members.get(0).id());config.put("productName",productName);
         config.put("productAssetIds",images.stream().map(Asset::id).toList());config.put("productCoverId",card.get("coverId"));
+        bindSku(client,members.get(0).id(),images,config,skuCode,skuImageId);
+        if(config.containsKey("skuCode")){
+            facts = facts+"\n本次指定 SKU："+skuCode+" "+config.get("skuLabel");
+            if(facts.length()>8000) throw Store.bad("商品事实与规格信息合计超过 8000 字");
+        }
         Map<String,Object> a=analysis.get(client,members.get(0).id());
         config.put("productAnalysisRevision",a.getOrDefault("revision",0));
         config.put("videoRatio",ratio);config.put("videoResolution",resolution);
@@ -295,11 +353,16 @@ public class ProjectFlowService {
             if(ids.size()>2) throw Store.bad("参考视频最多选 2 条");
             if(!ids.isEmpty()){config.put("storyRefs",ids);config.put("referenceLinks",storyReferenceLinks(client,ids));}
         } else {
+            if(requestedDuration!=null) {
+                if(!VideoModels.durations(family).contains(requestedDuration)) throw Store.bad("请选择当前模型支持的时长");
+                duration=requestedDuration;
+                config.put("planDuration",duration);
+            }
             config.put("creationMode","ECOMMERCE_VIDEO");config.put("productionMode",mode);
             if(a.get("report") instanceof Map<?,?> r) config.put("productAnalysisSnapshot",Map.of("appearance",str(r.get("appearance")),"material",str(r.get("material"))));
         }
         String category=s.db.queryForObject("SELECT category FROM clients WHERE id=?",String.class,client);
-        Project p=projects.create(client,user,new ProjectInput(name,members.get(0).sku(),category,"抖音",format,duration,facts,true,List.of(),config,0));
+        Project p=projects.create(client,user,new ProjectInput(name,str(config.getOrDefault("skuCode",members.get(0).sku())),category,"抖音",format,duration,facts,true,List.of(),config,0));
         s.db.update("INSERT INTO project_profiles(project_id,client_id,folder_id,updated_at) VALUES(?,?,?,?)",p.id(),client,folder,Store.now());
         s.audit(client,user,"新建项目",name+" / "+MODES.get(mode));
         return items(client,List.of(p)).get(0);
@@ -462,7 +525,7 @@ public class ProjectFlowService {
     }
     /** 详情里的商品：卡片 + 分析概况（广告用语检查用）+ 商品库里的人群 */
     Map<String,Object> productInfo(String client,Project p,Map<String,Asset> assets){
-        String anchor=anchorOf(p);Map<String,Object> product=new LinkedHashMap<>(productCard(assets.get(anchor),assets));
+        String anchor=anchorOf(p);Map<String,Object> product=new LinkedHashMap<>(projectProduct(p,assets));
         Map<String,Object> a=analysis.get(client,anchor);
         Map<String,Object> pa=new LinkedHashMap<>();pa.put("status",a.get("status"));pa.put("revision",a.getOrDefault("revision",0));pa.put("stale",a.getOrDefault("stale",false));
         if(a.get("report") instanceof Map<?,?> r){
@@ -522,6 +585,7 @@ public class ProjectFlowService {
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         Map<String,Object> card=productCard(members.get(0),assets(client));
         Map<String,Object> config=new LinkedHashMap<>(p.config());
+        clearSku(config);
         config.put("productAnchorId",members.get(0).id());config.put("productName",card.get("name"));config.put("productAssetIds",images.stream().map(Asset::id).toList());config.put("productCoverId",card.get("coverId"));
         config.remove("personaId");config.remove("personaName");
         writeConfig(client,p,p.name(),config);
@@ -722,7 +786,7 @@ public class ProjectFlowService {
         if(note.isEmpty()) note=jobs.isEmpty()?"首版：按已确认的分镜出片":"";
         if(note.isEmpty()) throw Store.bad("写一句这一版改了什么");
         if(note.length()>200) throw Store.bad("改动说明最多 200 字");
-        List<Asset> members=media.productMembers(client,anchorOf(p));List<String> images=orderedImages(members).stream().map(Asset::id).toList();
+        List<Asset> members=media.productMembers(client,anchorOf(p));List<String> images=renderImages(p,members);
         if(images.isEmpty()||images.size()>30) throw Store.bad("商品需要 1 到 30 张图片");
         Map<String,Object> config=new LinkedHashMap<>(p.config());
         if(config.containsKey("remakeDraftId")) config.put("legacyRemakeDraftId",config.remove("remakeDraftId"));

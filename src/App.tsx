@@ -8,13 +8,13 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { Route, Routes, useParams, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Route, Routes, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, post, resetCsrf, friendlyError } from './api';
 import { Workspace, Loading, ErrorState, Modal, Field } from './components/UI';
 import type { Client } from './types';
 import { categories } from './types';
-import Shell from './gy/Shell';
+import Shell, { Legacy } from './gy/Shell';
 import { StudioTasksProvider } from './pages/studio/StudioTasksContext';
 
 class AppErrorBoundary extends Component<
@@ -127,6 +127,23 @@ function lazyWithRetry<T extends ComponentType<any>>(
 }
 
 // 各页面按需加载：首屏只下载外壳和当前页面，不再一次下载全部页面
+const Campaigns = lazyWithRetry(() => import('./pages/Campaigns'));
+const CampaignDetail = lazyWithRetry(() =>
+  import('./pages/Campaigns').then((m) => ({ default: m.CampaignDetail })),
+);
+const ContentHome = lazyWithRetry(() =>
+  import('./pages/Content').then((m) => ({ default: m.ContentHome })),
+);
+const Gallery = lazyWithRetry(() => import('./pages/Content').then((m) => ({ default: m.Gallery })));
+const Team = lazyWithRetry(() => import('./pages/Content').then((m) => ({ default: m.Team })));
+const Studio = lazyWithRetry(() => import('./pages/Studio'));
+const Assets = lazyWithRetry(() => import('./pages/Assets'));
+const Queue = lazyWithRetry(() => import('./pages/Queue'));
+const Batch = lazyWithRetry(() => import('./pages/Batch'));
+const Presets = lazyWithRetry(() => import('./pages/Presets'));
+const Analytics = lazyWithRetry(() => import('./pages/Analytics'));
+const VideoRemake = lazyWithRetry(() => import('./pages/VideoRemake'));
+const ProjectEcommerceStart = lazyWithRetry(() => import('./pages/ProjectEcommerceStart'));
 const ProductList = lazyWithRetry(() => import('./pages/products/ProductList'));
 const ProductNew = lazyWithRetry(() => import('./pages/products/ProductNew'));
 const ProductDetail = lazyWithRetry(() => import('./pages/products/ProductDetail'));
@@ -140,7 +157,16 @@ const DirectStudio = lazyWithRetry(() => import('./pages/studio/DirectStudio'));
 const AssetLibrary = lazyWithRetry(() => import('./pages/assetlib/AssetLibrary'));
 const Knowledge = lazyWithRetry(() => import('./pages/knowledge/Knowledge'));
 const Billing = lazyWithRetry(() => import('./pages/billing/Billing'));
-const ProjectNew = lazyWithRetry(() => import('./pages/projects/ProjectNew'));
+function StudioEntry() {
+  const {search} = useLocation();
+  const params = new URLSearchParams(search);
+  const mode = params.get('mode')?.toLowerCase();
+  const route = mode === 'pro' || mode === 'framework' ? 'pro'
+    : mode === 'story' ? 'story' : mode === 'remake' || params.has('reference') ? 'remake' : 'simple';
+  if (params.has('productId') && !params.has('product')) params.set('product',params.get('productId')!);
+  params.delete('mode');
+  return <Navigate replace to={{pathname:'/create/'+route, search:params.toString()}} />;
+}
 const ProjectDetail = lazyWithRetry(() => import('./pages/projects/ProjectDetail'));
 const VideoList = lazyWithRetry(() => import('./pages/library/VideoList'));
 const VideoDetail = lazyWithRetry(() => import('./pages/library/VideoDetail'));
@@ -149,6 +175,7 @@ const DataBoard = lazyWithRetry(() => import('./pages/library/DataBoard'));
 const LaunchFrame = lazyWithRetry(() => import('./pages/library/LaunchFrame'));
 const Suggestions = lazyWithRetry(() => import('./pages/library/Suggestions'));
 const Members = lazyWithRetry(() => import('./pages/team/Members'));
+const SubTeams = lazyWithRetry(() => import('./pages/team/SubTeams'));
 const TeamFrame = lazyWithRetry(() => import('./pages/team/TeamFrame'));
 const MemberNew = lazyWithRetry(() => import('./pages/team/MemberNew'));
 const Roles = lazyWithRetry(() => import('./pages/team/Roles'));
@@ -167,7 +194,7 @@ export default function App() {
     queryFn: () => request<Client[]>('/clients'),
     enabled: !!me.data,
   });
-  const [active, setActive] = useState(() => localStorage.getItem('guangyingyun-client') ?? '');
+  const [active, setActive] = useState(() => localStorage.getItem('shangzhen-client') ?? '');
   const [toast, setToast] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -208,7 +235,7 @@ export default function App() {
             const c = await post<Client>('/clients', Object.fromEntries(fd));
             await cache.invalidateQueries({ queryKey: ['clients'] });
             setActive(c.id);
-            localStorage.setItem('guangyingyun-client', c.id);
+            localStorage.setItem('shangzhen-client', c.id);
             setCreating(false);
             navigate('/');
           } catch (err) {
@@ -244,7 +271,7 @@ export default function App() {
               await request('/auth/logout', { method: 'POST' });
               resetCsrf();
               try {
-                localStorage.removeItem('guangyingyun-client');
+                localStorage.removeItem('shangzhen-client');
               } catch {
                 /* 存储不可用时忽略 */
               }
@@ -273,11 +300,11 @@ export default function App() {
         clients: clients.data ?? [],
         switchClient: (id) => {
           setActive(id);
-          localStorage.setItem('guangyingyun-client', id);
+          localStorage.setItem('shangzhen-client', id);
         },
       }}
     >
-      <StudioTasksProvider>
+      <StudioTasksProvider key={client.id}>
       <Shell
         client={client}
         clients={clients.data ?? []}
@@ -287,7 +314,7 @@ export default function App() {
         canCreateClient={me.data.canManage !== false}
         onSwitch={(id) => {
           setActive(id);
-          localStorage.setItem('guangyingyun-client', id);
+          localStorage.setItem('shangzhen-client', id);
           navigate('/');
         }}
         onCreateClient={() => setCreating(true)}
@@ -295,7 +322,7 @@ export default function App() {
           await request('/auth/logout', { method: 'POST' });
           resetCsrf();
           try {
-            localStorage.removeItem('guangyingyun-client');
+            localStorage.removeItem('shangzhen-client');
           } catch {
             /* 存储不可用时忽略 */
           }
@@ -319,15 +346,28 @@ export default function App() {
               <Route path="/billing" element={<Billing />} />
               <Route path="/" element={<ProjectList />} />
               <Route path="/campaigns/:id" element={<CampaignWorkspace />} />
-              <Route path="/p/new" element={<ProjectNew />} />
+              <Route path="/p/new" element={<StudioEntry />} />
               <Route path="/p/:id" element={<ProjectDetail />} />
-              <Route path="/campaigns" element={<Moved to="/" />} />
-              <Route path="/projects/:id/*" element={<CampaignRedirect />} />
-              <Route path="/content" element={<Moved to="/create" />} />
-              <Route path="/gallery" element={<Moved to="/library" />} />
+              {/* 旧的交付项目列表（新界面不再露出这一层，地址保留） */}
+              <Route path="/campaigns" element={<Legacy page={<Campaigns />} />} />
+              <Route path="/projects/:id" element={<Legacy page={<CampaignDetail />} />} />
+              <Route path="/projects/:id/remake" element={<Legacy page={<VideoRemake />} />} />
+              <Route
+                path="/projects/:id/ecommerce"
+                element={<Legacy page={<ProjectEcommerceStart />} />}
+              />
+              <Route path="/content" element={<Legacy page={<ContentHome />} />} />
+              <Route path="/gallery" element={<Legacy page={<Gallery />} />} />
               {/* 团队管理：成员与权限、分团队与资产权限、新增成员、角色与权限、工作负荷；以前的分工联系人挪到 /team/contacts */}
               <Route path="/team" element={<Members />} />
-              <Route path="/team/groups" element={<Moved to="/team" />} />
+              <Route
+                path="/team/groups"
+                element={
+                  <TeamFrame>
+                    <SubTeams />
+                  </TeamFrame>
+                }
+              />
               <Route
                 path="/team/new"
                 element={
@@ -352,12 +392,12 @@ export default function App() {
                   </TeamFrame>
                 }
               />
-              <Route path="/team/contacts" element={<Moved to="/team" />} />
-              <Route path="/studio" element={<Moved to="/create/simple" />} />
-              <Route path="/studio/:id" element={<ProjectRedirect />} />
-              <Route path="/batch" element={<Moved to="/create" />} />
-              <Route path="/queue" element={<Moved to="/library" />} />
-              <Route path="/review" element={<Moved to="/library" />} />
+              <Route path="/team/contacts" element={<Legacy page={<Team />} />} />
+              <Route path="/studio" element={<Legacy page={<Studio />} />} />
+              <Route path="/studio/:id" element={<Legacy page={<Studio />} />} />
+              <Route path="/batch" element={<Legacy page={<Batch />} />} />
+              <Route path="/queue" element={<Legacy page={<Queue />} />} />
+              <Route path="/review" element={<Legacy page={<Queue reviewOnly />} />} />
               <Route path="/products" element={<ProductList />} />
               <Route path="/products/new" element={<ProductNew />} />
               <Route
@@ -438,9 +478,19 @@ export default function App() {
                 element={<Moved to="/library/data/suggestions" extra="tab=tired" />}
               />
               <Route path="/library/:id" element={<VideoDetail />} />
-              {['assets', 'models', 'wardrobe', 'voices'].map(path => (
-                <Route key={path} path={'/' + path} element={<Moved to="/asset-library" />} />
-              ))}
+              <Route path="/assets" element={<Legacy page={<Assets key="assets" />} />} />
+              <Route
+                path="/models"
+                element={<Legacy page={<Assets key="models" kind="MODEL" />} />}
+              />
+              <Route
+                path="/wardrobe"
+                element={<Legacy page={<Assets key="wardrobe" kind="GARMENT" />} />}
+              />
+              <Route
+                path="/voices"
+                element={<Legacy page={<Assets key="voices" kind="VOICE" />} />}
+              />
               <Route path="/references" element={<ReferenceList />} />
               <Route
                 path="/references/:id"
@@ -452,8 +502,8 @@ export default function App() {
               />
               {/* 旧的参考片拆解页地址，跳到新的参考视频库 */}
               <Route path="/reference" element={<Navigate to="/references" replace />} />
-              <Route path="/analytics" element={<Moved to="/library/data/materials" />} />
-              <Route path="/presets" element={<Moved to="/knowledge" />} />
+              <Route path="/analytics" element={<Legacy page={<Analytics />} />} />
+              <Route path="/presets" element={<Legacy page={<Presets />} />} />
               <Route path="*" element={<Navigate to="/home" replace />} />
             </Routes>
           </Suspense>
@@ -470,14 +520,6 @@ export default function App() {
   );
 }
 /** 旧地址跳到新位置，保留查询参数 */
-function CampaignRedirect() {
-  return <Moved to={'/campaigns/' + encodeURIComponent(useParams().id!)} />;
-}
-
-function ProjectRedirect() {
-  return <Moved to={'/p/' + encodeURIComponent(useParams().id!)} />;
-}
-
 function Moved({ to, extra }: { to: string; extra?: string }) {
   const { search } = useLocation();
   const q = [search.replace(/^\?/, ''), extra].filter(Boolean).join('&');

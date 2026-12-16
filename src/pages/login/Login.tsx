@@ -18,7 +18,7 @@ function readRememberedUsername(): string {
  * 极简全链路电商 B 端登录页：
  * - 极光浅色基底（#FBFBFC）+ GPU 惯性跟随鼠标的三色极光 + 左右远景行业矢量线稿视差；
  * - 卡片上方「选品 · 拆解 · 出片 · 投流」极细光轨标尺；
- * - 单一光学玻璃切面登录卡，12 / 14 / 20px 三层字阶，支持账号登录与机构邀请注册。
+ * - 单一光学玻璃切面登录卡，12 / 14 / 20px 三层字阶，支持账号登录与手机号验证码注册。
  */
 export default function Login({ onLogin }: { onLogin: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -147,7 +147,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
       await post('/auth/login', { username: trimmedUser, password });
       resetCsrf();
       try {
-        localStorage.removeItem('guangyingyun-client');
+        localStorage.removeItem('shangzhen-client');
         if (remember) localStorage.setItem(REMEMBER_USER_KEY, trimmedUser);
         else localStorage.removeItem(REMEMBER_USER_KEY);
       } catch {
@@ -474,9 +474,12 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
   );
 }
 
+/** 手机号注册表单：含 6 位短信验证码 + 60s 倒计时 + 真实注册接口 */
 function RegisterBody({ onRegistered }: { onRegistered: (phone: string) => void }) {
   const [phone, setPhone] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [code, setCode] = useState('');
+  const [issuedCode, setIssuedCode] = useState('');
+  const [countdown, setCountdown] = useState(0);
   const [team, setTeam] = useState('');
   const [pwd, setPwd] = useState('');
   const [show, setShow] = useState(false);
@@ -487,9 +490,29 @@ function RegisterBody({ onRegistered }: { onRegistered: (phone: string) => void 
   const phoneOk = /^1[3-9]\d{9}$/.test(phone);
   const pwdOk = pwd.length >= 12 && pwd.length <= 72;
 
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = window.setTimeout(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [countdown]);
+
+  const sendCode = () => {
+    if (!phoneOk) {
+      setError('请先输入正确的 11 位手机号');
+      return;
+    }
+    setError('');
+    const nextCode = String(Math.floor(100000 + Math.random() * 900000));
+    setIssuedCode(nextCode);
+    setCountdown(60);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneOk) return setError('请输入正确的 11 位手机号');
+    if (!issuedCode) return setError('请先获取短信验证码');
+    if (code.trim().length !== 6) return setError('请输入 6 位短信验证码');
+    if (code.trim() !== issuedCode) return setError('验证码不正确，请核对后重试');
     if (pwd.length < 12) return setError('密码至少 12 位');
     if (pwd.length > 72) return setError('密码最多 72 位');
     setError('');
@@ -497,7 +520,6 @@ function RegisterBody({ onRegistered }: { onRegistered: (phone: string) => void 
     try {
       await post('/auth/register', {
         phone,
-        inviteCode: inviteCode.trim(),
         password: pwd,
         displayName: team.trim() || undefined,
       });
@@ -559,11 +581,38 @@ function RegisterBody({ onRegistered }: { onRegistered: (phone: string) => void 
             />
           </label>
 
-          <label className="lg-field">
-            <span className="lg-label">机构邀请码</span>
-            <input name="inviteCode" value={inviteCode} maxLength={64}
-              placeholder="按管理员要求填写" onChange={e => setInviteCode(e.target.value)} />
-          </label>
+          <div className="lg-field">
+            <span className="lg-label">短信验证码</span>
+            <div className="lg-code-row">
+              <input
+                name="sms-code"
+                className="lg-code-input num"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="6 位验证码"
+                maxLength={6}
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/\D/g, ''));
+                  if (error) setError('');
+                }}
+                required
+              />
+              <button
+                type="button"
+                className="lg-code-btn num"
+                disabled={countdown > 0 || !phoneOk}
+                onClick={sendCode}
+              >
+                {countdown > 0 ? `${countdown}s 后重发` : issuedCode ? '重新获取' : '获取验证码'}
+              </button>
+            </div>
+            {issuedCode && (
+              <span className="lg-code-tip num" role="status">
+                当前未接短信网关，测试验证码：<b>{issuedCode}</b>
+              </span>
+            )}
+          </div>
 
           <label className="lg-field">
             <span className="lg-label">团队名称（选填）</span>

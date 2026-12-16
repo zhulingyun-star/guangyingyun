@@ -25,7 +25,7 @@ public class VideoLibraryController {
     }
     public record NamingInput(@Size(max=20) String productShort,@Size(max=10) String form,Integer version,@Min(0) int revision) {}
 
-    @GetMapping("/video-library") Map<String,Object> list(Principal u,@PathVariable String client){
+    @GetMapping("/video-library") Map<String,Object> list(Principal u,@PathVariable String client,@RequestParam(defaultValue="visible") String scope){
         s.access(client,u.getName());Map<String,Object> out=library.library(client);
         // 资产库卡片要的导出状态（V21 job_export_states）和成片文件大小
         Map<String,String> states=new HashMap<>();Map<String,String> files=new HashMap<>();
@@ -38,6 +38,7 @@ public class VideoLibraryController {
             var m=cat.matcher(Objects.toString(rs.getString(2),""));String g=rs.getString(1);
             if(m.find()&&g!=null&&g.startsWith("sku:")) catBySku.put(g.substring(4),m.group(1));},client);
         s.db.query("SELECT id,sku FROM assets WHERE client_id=? AND kind='PRODUCT'",rs->{String c=catBySku.get(rs.getString(2));if(c!=null) catByAnchor.put(rs.getString(1),c);},client);
+        if("public".equals(scope)) ((List<?>)out.get("videos")).removeIf(x->!Boolean.TRUE.equals(((Map<?,?>)x).get("publishedToAssetLib")));
         out.put("productCategories",catBySku);
         for(Object o:(List<?>)out.get("videos")) if(o instanceof Map<?,?> raw){
             @SuppressWarnings("unchecked") Map<String,Object> v=(Map<String,Object>)raw;String id=String.valueOf(v.get("id"));

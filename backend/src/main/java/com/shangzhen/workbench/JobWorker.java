@@ -177,7 +177,7 @@ public class JobWorker implements WorkerGate.Busy {
                 s.db.update("UPDATE jobs SET progress=? WHERE id=?",5+index*70/p.shots().size(),id);
             }
             Files.write(dir.resolve("concat.txt"),segments,StandardCharsets.UTF_8);
-            run(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-f","concat","-safe","1","-i",dir.resolve("concat.txt").toString(),"-c","copy","-movflags","+faststart",media.resolve(id+".mp4").toString()),dir);
+            run(List.of(ffmpeg,"-hide_banner","-loglevel","error","-y","-f","concat","-safe","1","-i","concat.txt","-c","copy","-movflags","+faststart",media.resolve(id+".mp4").toString()),dir);
             // Captions are delivered as a sidecar SRT to avoid inventing TTS/audio capabilities.
             Files.writeString(media.resolve(id+".srt"),subtitles(p),StandardCharsets.UTF_8);
         } finally {
@@ -192,7 +192,7 @@ public class JobWorker implements WorkerGate.Busy {
     static String timeMs(double seconds){long ms=Math.round(seconds*1000);return String.format(Locale.ROOT,"%02d:%02d:%02d,%03d",ms/3600000,ms/60000%60,ms/1000%60,ms%1000);}
     static String time(int seconds) {return String.format("%02d:%02d:%02d,000",seconds/3600,seconds/60%60,seconds%60);}
     private void run(List<String> args,Path dir) throws Exception {
-        Process process=new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(dir.resolve("ffmpeg.log").toFile()).start();
+        Process process=new ProcessBuilder(args).directory(dir.toFile()).redirectErrorStream(true).redirectOutput(dir.resolve("ffmpeg.log").toFile()).start();
         try {if(!process.waitFor(180,TimeUnit.SECONDS)) throw new IllegalStateException("timeout");if(process.exitValue()!=0)throw new IllegalStateException("ffmpeg failed");}
         finally {if(process.isAlive()){process.destroyForcibly();process.waitFor(5,TimeUnit.SECONDS);}}
     }

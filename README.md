@@ -1,6 +1,6 @@
 # 光影云极光版联调说明
 
-前端取自 guangyingyun 的 7e5c7cd，后端以 AI-saas 的 dc7f57f 为基准。保留新版登录页、极光首页、四种创作入口和活动项目界面。原入口实际加载 ai-saas-source/fronted/src，本版移到根目录 src。旧工作台、源码审查看板、Express 模拟服务和旧页面路由已移除。com.shangzhen.workbench 是现用 Spring 服务的 Java 命名空间。
+前端取自 guangyingyun 的 7e5c7cd，后端以 AI-saas 的 dc7f57f 为基准。保留新版登录页、极光首页、四种创作入口和活动项目界面。原入口实际加载 ai-saas-source/fronted/src，本版移到根目录 src。不启动旧工作台、源码审查看板或 Express 模拟服务。com.shangzhen.workbench 是现用 Spring 服务的 Java 命名空间。
 
 ## 本地启动
 
@@ -26,19 +26,23 @@ npm run dev
 
 本地开发和预览通过 Vite 将 /api 与 /actuator/health 转发到 http://127.0.0.1:8080，可用 LOCAL_API_URL 覆盖。正式部署需单独为 dist 配置 SPA 回退和同源反向代理，保留 Cookie、CSRF 请求头、上传及流式响应。不要公开整个源码目录。
 
-## 接口范围
+## 创作工作台
 
-- 真实登录、会话、工作空间、商品、参考视频、资产、知识库、团队成员和费用记录使用 Spring 接口。团队、成片详情和费用页采用 AI-saas 中兼容接口的光影云组件。
-- 活动使用 /api/clients/{client}/gy-campaigns。V26 新增活动、商品关联、创作任务关联三张表，删除活动保留创作任务。旧交付项目不自动导入。权限按客户空间控制，不提供分团队隔离或跨团队共享。
-- 简易、专业、复刻、短剧通过新建项目页核对商品事实，再进入项目详情。一次一个商品。传递模式、商品、活动、参考视频、画幅、分辨率、模型及创作文字。时长、数量、配音等高级项需在后续步骤核对。尚未实现原型的直接批量出片、局部重绘、公共库发布、剪映和 Live 导出。未接入充值。
-- 本地默认不启用付费视频服务。模型和存储配置见 backend/.env.example 和 application.yml，使用进程环境变量。未验证外部模型、付费生成、线上存储和生产部署。
-- 以全新 H2 实例验证。请勿直接连接已有 V25 积分迁移的原型库。正式升级前先在数据库副本核对 Flyway 历史与备份。
-- 公开源仓库曾跟踪 .workbench-enc.key 和 .workbench-data.json。交付包不含二者。若曾存入真实凭据，需要在供应商侧撤销并换新，删除文件无法清除 Git 历史。
+前端保留 7e5c7cd 的全部页面和样式。根目录 src/main.tsx 载入同一套 App、gy.css 和 theme-a.css。四种模式分别进入 /create/simple、/create/pro、/create/remake、/create/story。旧的 /p/new 链接根据 mode 参数转到创作画布。审核、设置、任务提示和成片展示留在工作台内。
+
+- Spring Boot 接收创作指令和人工修改的分镜，按工作空间校验商品图、参考视频、活动归属及权限。批量生成 1 至 5 条，任务写入 jobs，由 JobWorker 执行。前端按任务 ID 查询真实结果，完成后更新画廊。关闭页面后可从历史作品查看已完成的成片。取消请求无法保证供应商停止计费。
+- 本地验证可在启动 Java 前设置 STUDIO_LOCAL_ROUGH=true 和 FFMPEG_PATH（FFmpeg 可执行文件绝对路径）。这个开关优先使用 720×1280 竖版静态素材粗剪和 SRT，不调用视频模型。默认关闭。未启用粗剪且未配置视频供应商时，生成请求会明确失败。
+- 视频模型直出沿用 AI-saas 的供应商校验，当前限竖屏或横屏、4 至 30 秒。外部模型按实际调用收费，开启前核对供应商费用。界面中的预计积分不代表真实扣费。本版本未启用支付、充值或自动结算。
+- 分镜预览使用上传的商品图作为初始参考。重绘由可选的服务端 STUDIO_EDIT_URL 和 STUDIO_EDIT_KEY 驱动。服务需接受以 source 文件和 instructions JSON 字符串组成的 multipart POST。/redraw-keyframe 返回 PNG，/regenerate-segment 返回完成局部替换后的完整 MP4。新成片另存版本，保留原片。未配置服务时，不会合成重绘结果。
+- 成片支持审片、工作空间入库、下载和导出素材清单。剪映和 Live 导出为含素材链接、镜头和时长的 JSON 清单，尚未验证剪映原生工程和 Apple Live Photo 格式。
+- 工作空间是资源隔离边界。分团队控制活动列表、互见和编辑，不提供同一空间内所有文件的独立安全隔离。不同客户请使用独立工作空间。
+- 表格导入支持 CSV、TSV，单次最多 300 行。AI 导入需要文字模型。管理员可保存飞书映射并手动导入，需服务端 FEISHU_CLIENT_ID（当前客户空间 ID）及 FEISHU_TENANT_ACCESS_TOKEN。未启用定时同步。用户导入后仍需补充实拍商品图。
+- 数据库迁移 V26 新增活动与任务关联，V27 新增分团队、成片入库与飞书配置。升级前请备份现有库并在副本验证迁移。请勿直接使用包含原型 V25 积分迁移的数据库。
+- 早期公开版本曾跟踪本地密钥和数据文件。如曾使用真实凭据，请轮换。不要将本地配置或密钥提交到仓库。
 
 ## 复验
 
-根目录运行 npm run lint 和 npm run build。进入 backend 运行 mvn package。测试依赖 demo-data/media，未附带旧数据库。在 H2 和两个隔离的 PostgreSQL 16 实例上，Maven 共运行 148 项，全部通过。未配置 PostgreSQL 时有 24 项自动跳过。PG_APP_URL 用于业务测试，PG_MIGRATION_URL 必须指向专用的空测试库，迁移测试会清空该库。两者使用 PG_USER 和 PG_PASSWORD。浏览器验证了登录、工作空间读写、表格导入两条 SKU、补图、专业项目创建、活动工作台回查任务和 16 个页面地址。
-
+根目录运行 npm run lint 和 npm run build，进入 backend 运行 mvn package。PG_APP_URL 用于 PostgreSQL 业务测试，PG_MIGRATION_URL 需指向专用空测试库，迁移测试会清空该库。两者使用 PG_USER 和 PG_PASSWORD。未配置时跳过相应测试。
 ## 容器部署
 
 需要 Docker Compose 2.24 或更新版本。进入 deploy，按 .env.example 在本地设置 .env 或进程环境变量。DATABASE_PASSWORD 和 ADMIN_PASSWORD 使用不同的随机值，管理员密码至少 12 位。不要提交凭据。然后在 deploy 目录执行以下命令。
@@ -56,9 +60,3 @@ Compose 默认激活 upstream 配置，文本仍为 local，视频调用关闭�
 - 文本使用 AI_MODE=openai、AI_BASE_URL、AI_MODEL、AI_API_KEY。
 - 视频使用 VIDEO_API_ENABLED、VIDEO_API_BASE_URL、VIDEO_API_MODEL、VIDEO_API_KEY、VIDEO_API_SIZE。
 - 私有对象存储可通过 deploy/oss.env 提供 OSS_BUCKET、OSS_ENDPOINT、OSS_ACCESS_KEY_ID、OSS_ACCESS_KEY_SECRET。
-
-## 新版接口的实际行为
-
-- 首页助手读取客户空间数据。创意提问可带入专业项目，核对商品后在项目内生成方向。创作要求和商品事实分开存储。未配置外部模型时，部分流程仅能使用本地模板。
-- 支持 CSV、TSV 和从飞书复制粘贴的表格。每批最多 300 行，重复款号或错误数据会回滚整批。导入后在商品详情补充图片。没有飞书定时同步或自动拆解任意文案。
-- 人像、品牌 IP 的文字设定和音乐收藏按档案保存，音乐链接不会下载音频。上传真实文件仍使用 multipart/form-data。

@@ -47,10 +47,10 @@ public class TeamController {
  */
 @Component
 class RoleGuard implements HandlerInterceptor {
-    private static final Pattern REVIEW=Pattern.compile("^jobs/[^/]+/(verdict|reviews)$");
+    private static final Pattern REVIEW=Pattern.compile("^(jobs/[^/]+/(verdict|reviews)|direct-studio/qc-tag)$");
     private static final Pattern PERFORMANCE=Pattern.compile("^(jobs/[^/]+/performance(/.*)?|performance-imports(/.*)?|metrics/import)$");
     private static final Pattern ANALYTICS=Pattern.compile("^analytics(/.*)?$");
-    private static final Pattern KNOWLEDGE=Pattern.compile("^(presets|guard-words|memes)(/.*)?$");
+    private static final Pattern KNOWLEDGE=Pattern.compile("^(presets|guard-words|memes|knowledge/documents|knowledge/api-keys)(/.*)?$");
     private final TeamService team;
     RoleGuard(TeamService team){this.team=team;}
     @Override public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler){

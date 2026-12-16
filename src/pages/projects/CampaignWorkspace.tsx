@@ -5,6 +5,7 @@ import {
   Check,
   Film,
   Globe,
+  Lock,
   PackagePlus,
   Plus,
   Settings2,
@@ -13,16 +14,17 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { del, fileUrl, friendlyError, jobUrl, put } from '../../api';
+import { del, fileUrl, friendlyError, jobUrl, post, put } from '../../api';
 import { useWorkspace } from '../../components/UI';
 import { Btn, Dialog, Field, Notice } from '../../gy/ui';
 import GySelect from '../../gy/Select';
 import { useLibrary } from '../products/data';
-import { reviewState, videoName } from '../library/data';
+import { reviewState, videoName, type VideoItem } from '../library/data';
 import {
   CAMPAIGN_STATUS_LABEL,
   useCampaignDetail,
   useRefreshCampaigns,
+  useSubTeams,
   type CampaignStatus,
 } from './campaignData';
 import { MODE_LABEL, projectPath, utc } from './data';
@@ -50,6 +52,7 @@ export default function CampaignWorkspace() {
   const { client, notify } = useWorkspace();
   const navigate = useNavigate();
   const campQuery = useCampaignDetail(id);
+  const subTeamsQuery = useSubTeams();
   const { products: allProducts } = useLibrary();
   const refresh = useRefreshCampaigns();
 
@@ -58,6 +61,7 @@ export default function CampaignWorkspace() {
   const [videoSku, setVideoSku] = useState<string>('all');
   const [skuDialog, setSkuDialog] = useState(false);
   const [editDialog, setEditDialog] = useState(false);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
 
   const camp = campQuery.data;
 
@@ -71,12 +75,31 @@ export default function CampaignWorkspace() {
     });
   }, [camp, videoFilter, videoSku]);
 
+  const togglePublish = async (v: VideoItem, next: boolean) => {
+    if (!camp) return;
+    setPublishingId(v.id);
+    try {
+      await post(`/clients/${client.id}/campaigns/${camp.id}/videos/${v.id}/publish-asset`, {
+        published: next,
+      });
+      await refresh();
+      notify(
+        next
+          ? `已将「${v.standardName || videoName(v)}」归入品牌公共资产库`
+          : `已将「${v.standardName || videoName(v)}」从公共资产库移出（仍保留在本活动内）`,
+      );
+    } catch (e) {
+      notify(friendlyError(e));
+    } finally {
+      setPublishingId(null);
+    }
+  };
 
   const removeSku = async (anchorId: string, name: string) => {
     if (!camp || !camp.canEdit) return;
     const nextIds = camp.products.map((p) => p.anchorId).filter((x) => x !== anchorId);
     try {
-      await put(`/clients/${client.id}/gy-campaigns/${camp.id}/products`, { productAnchorIds: nextIds });
+      await put(`/clients/${client.id}/campaigns/${camp.id}/products`, { productAnchorIds: nextIds });
       await refresh();
       notify(`已将「${name}」移出本活动商品池`);
     } catch (e) {
@@ -287,7 +310,7 @@ export default function CampaignWorkspace() {
           <>
             <div className="cmp-banner">
               <span>
-                本活动下的成片按当前工作空间权限展示。
+                本活动下所有创作任务产出的成片都会集中沉淀于此；精选成片可点击<strong>「一键归入公共资产库」</strong>供全品牌复用，其余默认仅限「{camp.subTeamName}」及授权互见分团队查看。
               </span>
               <Link className="cmp-link-btn" to="/asset-library?library=production">
                 <Globe size={13} aria-hidden="true" />
@@ -301,6 +324,7 @@ export default function CampaignWorkspace() {
                   const title = v.standardName || videoName(v);
                   const [stateLabel] = reviewState(v);
                   const isPub = !!v.publishedToAssetLib;
+                  const busy = publishingId === v.id;
                   return (
                     <article key={v.id} className="cmp-video-card">
                       <div
@@ -334,6 +358,33 @@ export default function CampaignWorkspace() {
                           <span>{day(v.createdAt)}</span>
                         </div>
                         <div className="cmp-video-actions">
+                          {camp.canEdit ? (
+                            isPub ? (
+                              <button
+                                type="button"
+                                className="cmp-link-btn"
+                                disabled={busy}
+                                onClick={() => void togglePublish(v, false)}
+                              >
+                                <Lock size={12} aria-hidden="true" />
+                                <span>{busy ? '处理中…' : '移出公共库'}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="cmp-link-btn is-primary"
+                                disabled={busy}
+                                onClick={() => void togglePublish(v, true)}
+                              >
+                                <Globe size={12} aria-hidden="true" />
+                                <span>{busy ? '归库中…' : '一键归入公共资产库'}</span>
+                              </button>
+                            )
+                          ) : (
+                            <span className="muted" style={{ fontSize: 12 }}>
+                              {isPub ? '已公开至公共库' : '跨团队可见'}
+                            </span>
+                          )}
                           <div style={{ display: 'flex', gap: 6 }}>
                             <Link className="cmp-link-btn" to={`/library/${v.id}`}>
                               详情
@@ -516,7 +567,7 @@ export default function CampaignWorkspace() {
           allProducts={allProducts}
           onClose={() => setSkuDialog(false)}
           onSave={async (ids) => {
-            await put(`/clients/${client.id}/gy-campaigns/${camp.id}/products`, { productAnchorIds: ids });
+            await put(`/clients/${client.id}/campaigns/${camp.id}/products`, { productAnchorIds: ids });
             await refresh();
             notify(`已更新活动商品池（共 ${ids.length} 个 SKU）`);
             setSkuDialog(false);
@@ -527,8 +578,8 @@ export default function CampaignWorkspace() {
       {editDialog && (
         <CampaignEditModal
           camp={camp}
-          canChangeTeam={false}
-          subTeams={[]}
+          canChangeTeam={!!subTeamsQuery.data?.canManage}
+          subTeams={subTeamsQuery.data?.subTeams ?? []}
           onClose={() => setEditDialog(false)}
           onSaved={async () => {
             await refresh();
@@ -674,7 +725,7 @@ function CampaignEditModal({
     setBusy(true);
     setErr('');
     try {
-      await put(`/clients/${client.id}/gy-campaigns/${camp.id}`, {
+      await put(`/clients/${client.id}/campaigns/${camp.id}`, {
         name: name.trim(),
         status,
         period: period.trim(),
@@ -693,7 +744,7 @@ function CampaignEditModal({
     setBusy(true);
     setErr('');
     try {
-      await del(`/clients/${client.id}/gy-campaigns/${camp.id}?force=true`);
+      await del(`/clients/${client.id}/campaigns/${camp.id}?force=true`);
       notify(`已移除活动项目「${camp.name}」（原有创作任务已保留）`);
       await onDeleted();
     } catch (e) {

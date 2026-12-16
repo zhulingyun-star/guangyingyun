@@ -1,11 +1,10 @@
-@layer base {
-  :root { font: 14px Inter, "Microsoft YaHei", sans-serif; color: #0f0f24; background: #fbfbfc; }
-  body { margin: 0; }
-  *, *::before, *::after { box-sizing: border-box; }
-  button, input, select, textarea { font: inherit; }
-  button { cursor: pointer; }
-  a { color: inherit; text-decoration: none; }
-}
+/*
+ * 光影云设计规范（按 docs/设计稿/光影云设计稿_v42.html 实现）。
+ * 旧样式整体放进 legacy 层：未分层的新样式总是优先，旧页面的内部样式互不影响。
+ * 新样式只用 gy- 前缀类名；基础元素的重置只作用在 .gy-new 里面（新框架和新页面），不影响旧页面。
+ */
+@import '../styles.css' layer(legacy);
+
 .gy {
   color-scheme: light;
   --gy-ground: #fbfbfc;
