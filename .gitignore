@@ -6,9 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
-.workbench*
-backend/target/
-backend/data/
-*.env
-*.env.*
-!*.env.example
+
+.workbench-data.json
+.workbench-enc.key

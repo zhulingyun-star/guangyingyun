@@ -2,9 +2,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import App from './App';
-import './gy/gy.css';
-import './gy/theme-a.css';
+import App from '../ai-saas-source/fronted/src/App';
+import '../ai-saas-source/fronted/src/gy/gy.css';
+import '../ai-saas-source/fronted/src/gy/theme-a.css';
 
 // First entry on "/" opens directly onto "/home" to match http://guangyingyunai.com/home;
 // in-app navigation to "/" (项目) continues working normally.

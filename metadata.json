@@ -1,5 +1,6 @@
 {
-  "name": "光影云",
-  "description": "电商内容创作与项目管理",
-  "requestFramePermissions": []
+  "name": "光影云 AI-saas 商业化全量审查看板",
+  "description": "同步拉取光影云（zhulingyun-star/AI-saas）最新源码，提供 UI/UX、路由按钮跳转、操作动线、安全鉴权、数据库队列与音视频链路的全方位商业化审查看板与实时本地源码浏览器。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
