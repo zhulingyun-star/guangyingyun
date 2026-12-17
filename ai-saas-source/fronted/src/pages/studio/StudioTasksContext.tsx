@@ -395,7 +395,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
       const isLive3s = Math.round(duration) === 3;
 
       const newTask: StudioGenerationTask = {
-        taskId,
+        taskId, mode,
         roundNo: nextRound,
         createdAt: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
         startedAt: Date.now(),

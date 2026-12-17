@@ -1,3 +1,4 @@
+import Compare from './Compare';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -19,6 +20,7 @@ import type { VideoItem } from '../library/data';
 import type { AspectRatio } from './DirectStudio';
 
 export interface StudioGenerationTask {
+  mode?: 'ONE_CLICK'|'FRAMEWORK'|'REMAKE'|'STORY';
   taskId: string;
   roundNo: number;
   createdAt: string;
@@ -420,6 +422,7 @@ export default function StudioCanvasFeed({
   onExportLive: (ids: string[]) => Promise<void>;
 }) {
   // 默认完全收敛实时指令浮层，把首屏 100% 让给纯粹画廊；按需点击右上角展开微调
+  const [comparing,setComparing]=useState(false);
   const [density,setDensity] = useState(()=>{try{return localStorage.getItem('gy-gallery-size') || '中'}catch{return '中'}});
   const [promptOpen, setPromptOpen] = useState(false);
   const [tasksHidden, setTasksHidden] = useState(false);
@@ -565,6 +568,7 @@ export default function StudioCanvasFeed({
   return (
     <div data-density={density} className="ds-gallery-stage" aria-label="极简创作画布与成片画廊">
       {/* 单行极简画廊头：纯排版下划线 Tab + 右侧按需指令入口与轻操作 */}
+      {comparing && allVideos.length>=2 && <Compare videos={allVideos} initial={validSelectedIds} close={()=>setComparing(false)}/>}
       <header className="ds-gallery-head">
         <div className="ds-gallery-tabs" role="tablist" aria-label="成片视图筛选">
           <button
@@ -603,6 +607,7 @@ export default function StudioCanvasFeed({
         </div>
 
         <div className="ds-gallery-head-right">
+          {allVideos.length>=2 && <button className="ds-text-act" onClick={()=>setComparing(true)}>对照审片</button>}
           <div className="ar-switch" aria-label="作品尺寸">{['小','中','大'].map(d=><button key={d} aria-label={'作品尺寸'+d} aria-pressed={d===density} onClick={()=>{setDensity(d);try{localStorage.setItem('gy-gallery-size',d)}catch{}}}>{d}</button>)}</div>
           {runningTasks.length > 0 && tasksHidden && (
             <button

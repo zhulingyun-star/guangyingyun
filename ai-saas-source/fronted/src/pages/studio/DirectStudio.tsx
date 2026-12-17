@@ -279,8 +279,8 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const [pickedCatalogItems, setPickedCatalogItems] = useState<PickedCatalogItem[]>([]);
   const userClearedProductsRef = useRef(false);
   const location=useLocation();
-  const transfer=location.state?.clientId===client.id ? location.state as {idea?:string;catalog?:PickedCatalogItem[]} : null;
-  const draftKey = JSON.stringify(['gy:creative', transfer?.idea || transfer?.catalog?.length ? location.key : '', username, client.id, mode, params.get('campaign'), params.get('product'), params.get('sku'), params.get('reference')]);
+  const transfer=location.state?.clientId===client.id ? location.state as {idea?:string;catalog?:PickedCatalogItem[];duration?:number;ratio?:AspectRatio} : null;
+  const draftKey = JSON.stringify(['gy:creative', transfer?.idea || transfer?.catalog?.length ? location.key : '', username, client.id, mode, params.get('campaign'), params.get('product'), params.get('sku'), params.get('image'), params.get('reference')]);
   const [prompt, setPrompt] = useState(() => {
     try { return sessionStorage.getItem(draftKey) ?? transfer?.idea ?? ''; } catch { return ''; }
   });
@@ -371,8 +371,11 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   // 切换模式路由时同步默认模型/时长并回到创作流
   useEffect(() => {
     setFamily(spec.defaultModel);
-    setDuration(spec.defaultDuration);
-    prevDurationBeforeLiveRef.current = spec.defaultDuration;
+    const inherited=transfer?.duration;
+    const seconds=inherited && inherited>=5 && inherited<=30 ? inherited : spec.defaultDuration;
+    setDuration(seconds);
+    if(transfer?.ratio && ["9:16","3:4","1:1","4:3","16:9"].includes(transfer.ratio))setRatio(transfer.ratio);
+    prevDurationBeforeLiveRef.current = seconds;
     setReviewPromptFirst(spec.defaultReviewFirst);
     setIncludeKeyframes(spec.defaultKeyframes);
     setDraft(null);
@@ -490,7 +493,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       }
       const base = toSpuPickedItem(matched);
       setPickedCatalogItems(row ? [{...base, level:'SKU', id:matched.anchorId+'::sku::'+code,
-        skuCode:row.sku, specLabel:row.spec, coverId:row.imageId || undefined}] : [base]);
+        skuCode:row.sku, specLabel:row.spec, coverId:matched.images.find(a=>a.id===params.get("image"))?.id || row.imageId || undefined}] : [base]);
     }
   }, [products, pickedCatalogItems.length, params]);
 
@@ -699,12 +702,27 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
   const presetKey=JSON.stringify(['gy:preset',username,client.id,mode]);
   const settings={ratio,resolution,count,shootStyle,channel,family,duration,reviewPromptFirst,includeKeyframes};
-  const [preset,setPreset]=useState<typeof settings|null>(()=>{try{return JSON.parse(localStorage.getItem(presetKey)||'null')}catch{return null}});
-  function savePreset(){
-    try {localStorage.setItem(presetKey,JSON.stringify(settings));setPreset(settings);notify('已保存当前模式的常用参数')}catch{notify('当前浏览器无法保存参数')}
+  const [split,setSplit]=useState(()=>{try{return Number(localStorage.getItem('gy:split'))||34}catch{return 34}});
+  const resize=(n:number)=>{
+    const v=Math.min(52,Math.max(27,Math.round(n)));
+    setSplit(v);try{localStorage.setItem('gy:split',String(v))}catch{}
+  };
+  type Saved={name:string;value:typeof settings};
+  const [presets,setPresets]=useState<Saved[]>(()=>{try{
+    const stored=JSON.parse(localStorage.getItem(presetKey)||'[]');
+    return Array.isArray(stored)?stored:[{name:'常用参数',value:stored}];
+  }catch{return []}});
+  const [presetName,setPresetName]=useState('');
+  function persist(next:Saved[]){
+    try {localStorage.setItem(presetKey,JSON.stringify(next));setPresets(next);setPresetName('')}
+    catch{notify('浏览器未能保存预设')}
   }
-  function applyPreset(){
-    if(!preset)return;
+  function savePreset(){
+    const name=presetName.trim();
+    if (!name) return;
+    persist([{name,value:settings},...presets.filter(p=>p.name!==name)]);
+  }
+  function applyPreset(preset:typeof settings){
     setRatio(preset.ratio);setResolution(preset.resolution);setCount(preset.count);
     setShootStyle(preset.shootStyle);setChannel(preset.channel);setFamily(preset.family);setDuration(preset.duration);
     setReviewPromptFirst(preset.reviewPromptFirst);setIncludeKeyframes(preset.includeKeyframes);
@@ -719,7 +737,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     setChannel(PLATFORMS[0]);
     setFamily(spec.defaultModel);
     setDuration(spec.defaultDuration);
-    prevDurationBeforeLiveRef.current = spec.defaultDuration;
+    prevDurationBeforeLiveRef.current=spec.defaultDuration;
     setRatio('9:16');
     setResolution('720p');
     setCount(1);
@@ -1407,7 +1425,15 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
       {/* 一体化常驻双栏主体（两侧均衡呼吸留白）：左 34% 高定极简创作台 + 右 66% 纯净画廊全生命周期画布 */}
       <div className="ds-unified-frame">
-      <div className="ss-split is-unified">
+      <div className="ss-split is-unified ar-split" style={{'--split':split+'%'} as React.CSSProperties}>
+        <div className="ar-grip" role="separator" aria-label="调节创作区宽度" tabIndex={0} aria-orientation="vertical" aria-valuemin={27} aria-valuemax={52} aria-valuenow={split}
+          onDoubleClick={()=>resize(34)}
+          onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home'].includes(e.key)){e.preventDefault();resize(e.key==='Home'?34:split+(e.key==='ArrowLeft'?-2:2))}}}
+          onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)){
+            const rect=e.currentTarget.parentElement!.getBoundingClientRect();resize((e.clientX-rect.left)*100/rect.width);
+          }}}/>
+
         <aside className="ss-rail" aria-label={`${spec.title}创作配置台`}>
           <div className="ss-rail-scroll">
             <div className="ds-deck-col ds-minimal-composer">
@@ -2163,10 +2189,14 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
             </header>
 
             <div className="ds-adv-drawer-body">
-              <div className="ar-presets">
-                {preset ? <button onClick={applyPreset}>套用常用 · {preset.ratio} · {preset.duration}s · {preset.count} 条</button> : <b>常用参数</b>}
-                <button onClick={savePreset}>{preset?'更新常用参数':'存为常用'}</button>
-              </div>
+              <section className="ar-preset-panel">
+                <div><input aria-label="预设名称" maxLength={30} placeholder="保存当前参数，例如千川口播" value={presetName} onChange={e=>setPresetName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)savePreset()}}/>
+                <button disabled={!presetName.trim()} onClick={savePreset}>{presets.some(p=>p.name===presetName.trim())?'更新同名':'保存预设'}</button></div>
+                {presets.map(({name,value})=><div key={name}>
+                  <button className="ar-preset-row" aria-label={'套用 '+name} onClick={()=>applyPreset(value)}><b>{name}</b><span>{value.ratio} · {value.duration}s · {value.count} 条</span></button>
+                  <button aria-label={'删除 '+name} onClick={()=>{if(window.confirm('删除预设「'+name+'」？'))persist(presets.filter(p=>p.name!==name))}}>×</button>
+                </div>)}
+              </section>
               {/* 分区一（置顶免滚动）：核心输出规格与条数 */}
               <section className="ds-adv-section">
                 <header className="ds-adv-sec-head">

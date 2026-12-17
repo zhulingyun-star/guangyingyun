@@ -241,6 +241,7 @@ export default function ReferenceDetail() {
           </span>
           <span className="ac">
             <span>{s.action || <span className="gy-muted">画面没写</span>}</span>
+            <button className="ar-clip" onClick={()=>navigate("/create/remake?reference="+encodeURIComponent(id),{state:{clientId:client.id,idea:("参考第 "+(i+1)+" 镜（"+sec(s.start)+"–"+sec(s.end)+" 秒）的节奏与构图："+s.action+" "+(s.camera||"")+"。保留镜头逻辑，用当前商品重写画面和台词。").slice(0,600)}})}>引用此镜头 →</button>
             {s.camera && <small>{s.camera}</small>}
             {s.text && <span className="sub">画面字幕：{s.text}</span>}
             {labels ? (

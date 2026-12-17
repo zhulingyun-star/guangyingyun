@@ -1,3 +1,4 @@
+import WorkHub from './WorkHub';
 import { useEffect, useRef, useState, type ReactNode, type ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { PanelLeft } from 'lucide-react';
@@ -175,7 +176,7 @@ export default function Shell({
             ))}
           </nav>
         </div>
-        <div className="st-right">
+        <div className="st-right"><WorkHub key={client.id}/>
           <ClientMenu
             current={client}
             clients={clients}

@@ -1,3 +1,4 @@
+import Iteration from './Iteration';
 import '../../gy/quick-filter.css';
 import DateInput from '../../gy/DateInput';
 import GySelect from '../../gy/Select';
@@ -295,13 +296,7 @@ function Materials() {
         <td>
           <div className="prod-cell">
             <b>{r.productName ?? '—'}</b>
-            {r.productId && <Link
-              className="gy-iterate" aria-label={'同款再创作：'+name}
-              to={'/create/pro?'+new URLSearchParams({product:r.productId,fromJob:r.jobId})}
-              state={{clientId:client.id,idea:('参考《'+name+'》为'+(r.productName || '同款商品')+
-                '设计一版对照素材。保留商品、受众与核心卖点，只替换前三秒开场，用真实使用场景引出需求。').slice(0,600)}}>
-              同款再创作 ↗
-            </Link>}
+            <Iteration row={r} client={client.id} items={items} />
             <small className="num">{r.spu ? `SPU-${r.spu}` : ''}</small>
           </div>
         </td>

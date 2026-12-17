@@ -51,6 +51,9 @@ export default function ProductDetail() {
   const [draft, setDraft] = useSessionDraft<{ report: Report; revision: number }>(
     `product-analysis:${client.id}:${id}`,
   );
+  const [variant,setVariant]=useState('');
+  const [bindings,setBindings]=useState<Record<string,string>>({});
+  const [route,setRoute]=useState('simple');
   const [img, setImg] = useState(0);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<'name' | 'sku' | null>(null);
@@ -106,6 +109,15 @@ export default function ProductDetail() {
   const editing = !!draft;
   const provable = report?.provable_points ?? [];
   const [label, tone] = analysisLabel(product);
+  const specs=product.info?.spec?.skus?.filter(x=>x.sku) ?? [];
+  const chosen=specs.find(x=>x.sku===variant);
+  const code=chosen?.sku || '';
+  const binding=[client.id,anchor,code].join(':');
+  const photo=bindings[binding] || chosen?.imageId || (imageIds.length===1?imageIds[0]:'');
+  const bound=imageIds.includes(photo);
+  const missing=chosen?.stock==='缺货'?'当前规格缺货':!images.length?'请先添加商品图':code&&!bound?'请为此规格选图':'';
+
+
   const pendingConfirm = (report?.confirm ?? []).filter((t) => !t.endsWith('（已补充）')).length;
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true);
@@ -679,6 +691,8 @@ export default function ProductDetail() {
     </div>
   );
 
+  const checks=[['商品主图',images.length>0],['规格图片',code ? bound : specs.length>0 ? specs.every(r=>imageIds.includes(r.imageId??'')) : images.length>0],['商品信息已核对',tone==='ok'&&!a?.stale&&pendingConfirm===0],['多角度素材',images.length>1]] as const;
+  const done=checks.filter(x=>x[1]).length;
   const uploadMore = async (files: File[]) => {
     await run(async () => {
       let groupId = product.group.groupId;
@@ -857,6 +871,30 @@ export default function ProductDetail() {
           </label>
         </div>
       </Card>
+      <section className="ar-ready" aria-label="创作准备">
+        <div className="ar-ready-head"><b>创作准备</b>
+          <span>{done} / {checks.length}</span>
+          <progress max={checks.length} value={done}/>
+          <button onClick={()=>fileInput.current?.click()} disabled={busy}>＋ 补充素材</button>
+        </div>
+        <div className="ar-checks">{checks.map(([title,ok])=><span key={title} data-ok={ok}>{ok?'✓':'○'} {title}</span>)}</div>
+        <div className="ar-picks">
+          <label>商品规格<select aria-label="商品规格" value={code} onChange={e=>setVariant(e.target.value)}>
+            <option value="">整款商品</option>
+            {specs.map(r=><option key={r.sku} value={r.sku}>{r.spec} · {r.sku} · {r.stock}</option>)}
+          </select></label>
+          {code && <div><small>本次参考图</small><div className="ar-images">{imageIds.map((x,i)=>
+            <button key={x} aria-label={'参考图 '+(i+1)} aria-pressed={x===photo} onClick={()=>setBindings(old=>({...old,[binding]:x}))}><img src={fileUrl(client.id,x)} alt=""/></button>)}</div></div>}
+          <label>创作方式<select aria-label="创作方式" value={route} onChange={e=>setRoute(e.target.value)}>
+            <option value="simple">简易出片</option><option value="pro">专业创作</option><option value="remake">视频复刻</option><option value="story">短剧创作</option>
+          </select></label>
+          <button className="ar-go" disabled={!!missing||editing} onClick={()=>{
+            const params=new URLSearchParams({product:anchor});
+            if(code){params.set('sku',code);params.set('image',photo)}
+            navigate('/create/'+route+'?'+params);
+          }}>{missing || (editing?'请先保存编辑':'带入创作台 →')}</button>
+        </div>
+      </section>
       {err && <Notice tone="error">{err}</Notice>}
       {a?.stale && (
         <Notice tone="warn" title="商品图片或名称改过">
