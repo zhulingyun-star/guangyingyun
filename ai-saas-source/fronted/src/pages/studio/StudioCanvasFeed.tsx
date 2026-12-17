@@ -20,6 +20,7 @@ import type { VideoItem } from '../library/data';
 import type { AspectRatio } from './DirectStudio';
 
 export interface StudioGenerationTask {
+  previewImage?:string;variantNames?:string[];
   mode?: 'ONE_CLICK'|'FRAMEWORK'|'REMAKE'|'STORY';
   taskId: string;
   roundNo: number;
@@ -40,6 +41,7 @@ export interface StudioGenerationTask {
 }
 
 export interface StudioBatchGroup {
+  variantNames?:string[];
   batchId: string;
   roundNo: number;
   createdAt: string;
@@ -378,6 +380,8 @@ export default function StudioCanvasFeed({
   exportBusy,
   liveExportBusy,
   canLaunchNow,
+  currentOnly,
+  onReuseRound,
   onQuickGenerate,
   onEnableLiveMode,
   onInspectVideo,
@@ -413,6 +417,8 @@ export default function StudioCanvasFeed({
   exportBusy: boolean;
   liveExportBusy: boolean;
   canLaunchNow: boolean;
+  currentOnly?:boolean;
+  onReuseRound?:(batchId:string,variation?:string)=>void;
   onQuickGenerate: () => void;
   onEnableLiveMode: () => void;
   onInspectVideo: (video: VideoItem, batchId?: string) => void;
@@ -426,7 +432,7 @@ export default function StudioCanvasFeed({
   const [density,setDensity] = useState(()=>{try{return localStorage.getItem('gy-gallery-size') || '中'}catch{return '中'}});
   const [promptOpen, setPromptOpen] = useState(false);
   const [tasksHidden, setTasksHidden] = useState(false);
-  const [filter, setFilter] = useState<FeedFilter>('all');
+  const [filter, setFilter] = useState<FeedFilter>(currentOnly?'session':'all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Esc 退出多选态或收起指令浮层
@@ -811,6 +817,7 @@ export default function StudioCanvasFeed({
                     {batch.meta.duration === 3 ? ' Live' : ''} · {batch.meta.ratio}
                   </span>
                 </div>
+                {onReuseRound&&<button className="ds-text-act" onClick={()=>onReuseRound(batch.batchId)}>复用本轮参数</button>}
                 {batchLiveIds.length > 0 && (
                   <button
                     type="button"
@@ -829,7 +836,8 @@ export default function StudioCanvasFeed({
               </header>
 
               <div className="ds-tile-grid">
-                {batch.videos.map((v) => (
+                {batch.videos.map((v,i) => (
+                  <div key={v.id} className={onReuseRound?"sx-result":"sx-plain"}>
                   <GalleryMediaTile
                     key={v.id}
                     clientId={clientId}
@@ -846,6 +854,8 @@ export default function StudioCanvasFeed({
                     onExportJianying={() => void onExportJianying([v.id])}
                     onTogglePublish={() => void onTogglePublish(v, !v.publishedToAssetLib)}
                   />
+                  {onReuseRound && <button className="sx-remix" onClick={()=>onReuseRound(batch.batchId,batch.variantNames?.[i])}><b>{String.fromCharCode(65+i)} · {batch.variantNames?.[i] || "原始创意"}</b><span>再创作 ↗</span></button>}
+                  </div>
                 ))}
               </div>
             </section>

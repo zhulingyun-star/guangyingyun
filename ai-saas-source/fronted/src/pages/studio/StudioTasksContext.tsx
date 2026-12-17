@@ -19,6 +19,7 @@ import type { AspectRatio, StudioMode } from './DirectStudio';
 import type { StudioGenerationTask } from './StudioCanvasFeed';
 
 export interface GlobalDirectBatch {
+  simpleSnapshot?:unknown;
   batchId: string;
   clientId: string;
   mode: StudioMode;
@@ -395,7 +396,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
       const isLive3s = Math.round(duration) === 3;
 
       const newTask: StudioGenerationTask = {
-        taskId, mode,
+        taskId, mode, previewImage:payload.previewImage as string|undefined,variantNames:payload.variantNames as string[]|undefined,
         roundNo: nextRound,
         createdAt: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
         startedAt: Date.now(),
@@ -422,7 +423,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
       store.emit();
 
       const startedMs = Date.now();
-      const minStageMs = 1800;
+      const minStageMs = mode==='ONE_CLICK'?6500:1800;
       const timer = window.setInterval(() => {
         const elapsed = Date.now() - startedMs;
         const pct = Math.min(92, Math.round(12 + (elapsed / minStageMs) * 78));
@@ -471,6 +472,7 @@ function getGlobalStore(): GlobalStudioTasksStore {
 
           const completedBatch: GlobalDirectBatch = {
             ...res,
+            simpleSnapshot:payload.simpleSnapshot,
             clientId: cid,
             mode,
             roundNo: nextRound,

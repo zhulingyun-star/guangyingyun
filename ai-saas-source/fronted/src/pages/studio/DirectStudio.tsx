@@ -1,3 +1,4 @@
+import SimpleStage, {variations,directions,type Strategy} from './SimpleStage';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -85,7 +86,7 @@ const MODE_SPECS: Record<StudioMode, ModeSpec> = {
     defaultModel: 'seedance-2.5',
     defaultDuration: 15,
     defaultReviewFirst: false,
-    allowKeyframes: false,
+    allowKeyframes: true,
     defaultKeyframes: false,
     promptLabel: '灵感乍现',
     promptPlaceholder: '请简要描述你的创意，剩下交给光影云吧',
@@ -224,6 +225,14 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const cache = useQueryClient();
   const [params] = useSearchParams();
 
+  const simple=mode==='ONE_CLICK';
+  const preview=simple?params.get('preview'):'';
+  const sampleMode=['before','running','after'].includes(preview||'');
+  const [history,setHistory]=useState(false);
+  const [demo,setDemo]=useState(sampleMode);
+  const [stage,setStage]=useState<string>(params.has('focusBatch')?'results':sampleMode?preview!:'before');
+  const [strategy,setStrategy]=useState<Strategy>(sampleMode?'只换前三秒':'AI 自动探索');
+  const lastKey=JSON.stringify(['gy:simple-last',client.id,username]);
   const { products, isPending: productsPending } = useLibrary();
   const { refs } = useReferenceLibrary();
   const campQuery = useCampaigns();
@@ -282,10 +291,12 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const transfer=location.state?.clientId===client.id ? location.state as {idea?:string;catalog?:PickedCatalogItem[];duration?:number;ratio?:AspectRatio} : null;
   const draftKey = JSON.stringify(['gy:creative', transfer?.idea || transfer?.catalog?.length ? location.key : '', username, client.id, mode, params.get('campaign'), params.get('product'), params.get('sku'), params.get('image'), params.get('reference')]);
   const [prompt, setPrompt] = useState(() => {
+    if(sampleMode)return '早八通勤，一双鞋搭配三套造型。用轻快的街拍转场，突出鞋型和穿搭细节。';
     try { return sessionStorage.getItem(draftKey) ?? transfer?.idea ?? ''; } catch { return ''; }
   });
   useEffect(() => {
     try {
+      if (sampleMode) return;
       if (prompt.trim()) sessionStorage.setItem(draftKey, prompt);
       else if(transfer?.idea) sessionStorage.setItem(draftKey,'');
       else sessionStorage.removeItem(draftKey);
@@ -302,7 +313,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const prevDurationBeforeLiveRef = useRef<number>(spec.defaultDuration);
   const [ratio, setRatio] = useState<AspectRatio>('9:16');
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]>('720p');
-  const [count, setCount] = useState<(typeof COUNTS)[number]>(1);
+  const [count, setCount] = useState<(typeof COUNTS)[number]>(sampleMode?3:1);
   const liveMode = Math.round(duration) === 3;
 
   // 千川带货导演与资产库配置（全部默认 AI 自动，保证简易上手）
@@ -480,6 +491,16 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       return;
     }
     const urlProd = params.get('product');
+    if(simple&&!urlProd&&!sampleMode) {
+      if(preview==='empty'||productsPending)return;
+      try{
+        const last=JSON.parse(localStorage.getItem(lastKey)||'[]') as PickedCatalogItem[];
+        const restored=last.filter(x=>products.some(p=>p.anchorId===x.anchorId && (x.level==='SPU'||p.info?.spec?.skus?.some(r=>r.sku===x.skuCode))));
+        if(restored.length)setPickedCatalogItems(restored);
+      }catch{}
+      userClearedProductsRef.current=true;
+      return;
+    }
     const matched = urlProd
       ? products.find((p) => p.anchorId === urlProd || p.key === urlProd)
       : products[0];
@@ -495,7 +516,11 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       setPickedCatalogItems(row ? [{...base, level:'SKU', id:matched.anchorId+'::sku::'+code,
         skuCode:row.sku, specLabel:row.spec, coverId:matched.images.find(a=>a.id===params.get("image"))?.id || row.imageId || undefined}] : [base]);
     }
-  }, [products, pickedCatalogItems.length, params]);
+  }, [products, pickedCatalogItems.length, params,productsPending]);
+  useEffect(()=>{
+    if(!simple||preview||!pickedCatalogItems.length)return;
+    try{localStorage.setItem(lastKey,JSON.stringify(pickedCatalogItems))}catch{}
+  },[simple,lastKey,preview,pickedCatalogItems]);
 
   // 复刻模式自动预选首条参考视频
   useEffect(() => {
@@ -802,7 +827,24 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       selectedMemeNames,
     ],
   );
-  const effectiveCompiledPrompt = customCompiledPrompt ?? autoCompiledPrompt;
+  const variantText=simple&&count>1?'\n\n批量变化 · '+strategy+'\n'+directions(strategy,count).map((name,i)=>String.fromCharCode(65+i)+' · '+name).join('\n'):'';
+  const effectiveCompiledPrompt = customCompiledPrompt ?? (autoCompiledPrompt+variantText);
+  const activeSimple=tasks.filter(t=>t.mode==='ONE_CLICK' && t.status==='running');
+  const simpleBatches=batches.filter(b=>b.mode==='ONE_CLICK');
+  const photoIds=pickedProduct?.images.map(a=>a.id)??[];
+  const cover=pickedCatalogItems[0]?.coverId||photoIds[0];
+  const [photo,setPhoto]=useState('');
+  const mainPhoto=photoIds.includes(photo)?photo:cover;
+  const selectPhoto=(id:string)=>{
+    setPhoto(id);
+    setPickedCatalogItems(old=>old.map((item,i)=>i?item:{...item,coverId:id}));
+  };
+  useEffect(()=>{
+    if(simple&&stage==='running'&&!demo&&!activeSimple.length)setStage('results');
+  },[activeSimple.length,stage,demo,simple]);
+  useEffect(()=>{setPhoto('')},[pickedProduct?.anchorId]);
+  const setGate=(n:number)=>{setReviewPromptFirst(n!==0);setIncludeKeyframes(n===2)};
+  const gate=!reviewPromptFirst?0:includeKeyframes?2:1;
   const promptOutOfSync =
     customCompiledPrompt !== null &&
     customPromptBaseSnapshot !== null &&
@@ -839,6 +881,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
     return {
       mode,
+      ...(simple?{previewImage:mainPhoto,variantNames:directions(strategy,count),variationStrategy:strategy,referenceImageId:mainPhoto}:{}),
       campaignId: campaignId || null,
       productAnchorId: pickedProduct?.anchorId ?? pickedCatalogItems[0]?.anchorId,
       productAnchorIds: Array.from(new Set(pickedCatalogItems.map((x) => x.anchorId))),
@@ -946,6 +989,10 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     setBusyPreview(true);
     try {
       const res = await post<PreviewDraft>(`/clients/${client.id}/direct-studio/preview`, buildRequestPayload());
+      if(simple&&includeKeyframes){
+        res.includeKeyframes=true;
+        res.shots=res.shots.map((shot,i)=>({...shot,keyframeStyle:'商品参考图',keyframeAssetId:i===0?mainPhoto:photoIds[i%photoIds.length]||mainPhoto}));
+      }
       setDraft({ ...res, ratio: normalizeRatio(res.ratio) });
       setCanvasView('draft');
       setReviewRawMode(false);
@@ -1031,6 +1078,10 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       promptDraft: useAuditedDraft && draft ? draft.shots : undefined,
     };
 
+    if(simple){
+      setHistory(false);setDemo(false);setStage('running');
+      Object.assign(payload,{simpleSnapshot:{settings,items:pickedCatalogItems,prompt,strategy,photo:mainPhoto,campaignId,knowledge,voiceChoice,bgmChoice,sceneAssetId,modelAssetId,customCompiledPrompt}});
+    }
     launchGeneration({
       clientId: client.id,
       mode,
@@ -1052,6 +1103,10 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     if (pickedCatalogItems.length === 0) {
       setErr('请先选择一个关联商品，再开始创作。');
       setSkuModalOpen(true);
+      return;
+    }
+    if (simple && canvasView==='draft' && draft && reviewPromptFirst) {
+      handleGenerateVideos(true);
       return;
     }
     if (reviewPromptFirst) {
@@ -1382,11 +1437,22 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const backTo = fromCampaign ? `/campaigns/${fromCampaign}` : '/home';
   const backLabel = fromCampaign ? '返回活动项目' : '返回首页';
 
+  function reuse(id:string,variation?:string){
+    const data=simpleBatches.find(b=>b.batchId===id)?.simpleSnapshot as {
+      settings:typeof settings;items:PickedCatalogItem[];prompt:string;strategy:Strategy;photo:string;campaignId:string;knowledge:typeof knowledge;voiceChoice:typeof voiceChoice;bgmChoice:typeof bgmChoice;sceneAssetId:string;modelAssetId:string;customCompiledPrompt:string|null
+    }|undefined;
+    if(!data)return;
+    applyPreset(data.settings);setPickedCatalogItems(data.items);setPrompt(variation ? (data.prompt+'\n沿用「'+variation+'」方向，再做一版。').slice(0,600) : data.prompt);setStrategy(data.strategy);
+    if(variation)setCount(1);
+    setPhoto(data.photo);setCampaignId(data.campaignId);setKnowledge(data.knowledge);setVoiceChoice(data.voiceChoice);setBgmChoice(data.bgmChoice);
+    setSceneAssetId(data.sceneAssetId);setModelAssetId(data.modelAssetId);setCustomCompiledPrompt(variation?null:data.customCompiledPrompt);
+    setPromptSource(data.prompt||variation?'user':'empty');setStage('before');
+  }
   const primaryCtaLabel = busyPreview
     ? '正在编排脚本与分镜…'
     : pickedCatalogItems.length === 0
       ? '选择商品开始创作'
-      : reviewPromptFirst
+      : simple && canvasView==='draft' && draft && reviewPromptFirst ? '确认分镜，生成 '+count+' 条视频' : reviewPromptFirst
         ? spec.allowKeyframes && includeKeyframes
           ? '生成脚本与出镜图（0 积分）'
           : '先生成提示词审核（0 积分）'
@@ -1395,7 +1461,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
           : `生成 ${count} 条视频成片`;
 
   return (
-    <section className="dz-view ss-shell is-unified">
+    <section className={simple?"dz-view ss-shell is-unified sx-studio":"dz-view ss-shell is-unified"}>
       {/* 极简单行顶栏：去冗余说明文字与重复高级设置入口，严格三区对齐主画布 */}
       <header className="ss-topbar">
         <div className="ss-crumb">
@@ -1411,6 +1477,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
         </div>
 
         <div className="ss-top-right">
+          {simple&&<button className="ss-top-link" onClick={()=>{setCanvasView('feed');setHistory(true);setStage(stage==='before'?'results':'before');setDemo(false)}}>{stage==='before'?'作品与历史':'返回创作预览'}</button>}
           {selectedCampaign && (
             <Link className="ss-top-link" to={`/campaigns/${selectedCampaign.id}`}>
               <span>{selectedCampaign.name}</span>
@@ -1645,6 +1712,15 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                 </button>
               </div>
 
+              {simple&&<div className="sx-options">
+                <div className="sx-seg">{SHOOT_STYLES.map(st=><button key={st.value} aria-pressed={shootStyle===st.value} onClick={()=>setShootStyle(st.value)}>{st.label}</button>)}</div>
+                <div className="sx-quick">
+                  <select aria-label="快捷画幅" value={ratio} onChange={e=>setRatio(e.target.value as AspectRatio)}>{RATIOS.map(r=><option key={r.value}>{r.value}</option>)}</select>
+                  <select aria-label="快捷时长" value={duration} onChange={e=>handleDurationChange(Number(e.target.value))}>{[...new Set([duration,5,10,15,20,30,45])].filter(n=>n<=currentModel.maxSec).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} 秒</option>)}</select>
+                  <select aria-label="快捷条数" value={count} onChange={e=>setCount(Number(e.target.value) as typeof count)}>{COUNTS.map(n=><option value={n} key={n}>{n} 条</option>)}</select>
+                </div>
+                {count>1&&<label>变化方式<select value={strategy} onChange={e=>setStrategy(e.target.value as Strategy)}>{Object.keys(variations).map(v=><option key={v}>{v}</option>)}</select></label>}
+              </div>}
               {/* 模式专属必配字段（仅在复刻 / 导演 / 短剧模式出现，简易出片零干扰） */}
               {mode === 'REMAKE' && (
                 <div className="ss-field ds-mode-extra">
@@ -1852,13 +1928,14 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
               </div>
             )}
 
+            {simple&&<div className="sx-seg sx-gate">{['极速直出','先看脚本','先看画面'].map((v,i)=><button key={v} aria-pressed={i===gate} onClick={()=>setGate(i)}>{v}</button>)}</div>}
             <div className="ds-foot-inner">
               <div className="ss-cost-row">
                 <span className="ds-foot-specs">
                   {currentModel.name} · {resolution}
                 </span>
                 <strong className="num">
-                  {reviewPromptFirst ? '脚本审核 0 积分' : `预计 ${count} 积分`}
+                  {(reviewPromptFirst && !(simple && canvasView==='draft' && draft)) ? '脚本审核 0 积分' : `预计 ${count} 积分`}
                 </strong>
               </div>
 
@@ -1869,7 +1946,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                 onClick={handlePrimaryAction}
               >
                 {liveMode ? <Radio size={15} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
-                <span>{primaryCtaLabel}</span>
+                <span>{simple && stage!=='before' && !busyPreview && !reviewPromptFirst && pickedCatalogItems.length ? '再生成一轮 · '+count+' 条' : primaryCtaLabel}</span>
               </button>
             </div>
           </footer>
@@ -2086,7 +2163,21 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
               onOpenDetail={(vid) => navigate(`/library/${vid}`)}
             />
           ) : (
+            simple&&stage!=='results'?<SimpleStage
+              client={client.id} name={pickedCatalogItems[0]?.productName||''} cover={mainPhoto} photos={photoIds}
+              stage={stage} demo={demo} instruction={effectiveCompiledPrompt} custom={customCompiledPrompt!==null}
+              outOfSync={promptOutOfSync} ratio={ratio} duration={duration} count={count} strategy={strategy}
+              tasks={activeSimple} historyCount={visibleHistoryVideos.length}
+              choose={()=>setSkuModalOpen(true)} example={()=>products[0]?setPickedCatalogItems([toSpuPickedItem(products[0])]):setSkuModalOpen(true)}
+              onCover={selectPhoto} onCopy={()=>void copyPromptText(effectiveCompiledPrompt)}
+              onEdit={next=>{if(customCompiledPrompt===null)setCustomPromptBaseSnapshot(autoCompiledPrompt);setCustomCompiledPrompt(next)}}
+              reset={()=>{setCustomCompiledPrompt(null);setCustomPromptBaseSnapshot(null)}}
+              show={setStage} cancel={handleCancelTask} history={()=>{setHistory(true);setStage('results')}}
+              remix={idea=>{setPrompt(idea);setPromptSource('user');setCustomCompiledPrompt(null);setStage('before')}}
+            /> :
             <StudioCanvasFeed
+              currentOnly={simple&&!history&&simpleBatches.length>0}
+              onReuseRound={simple?reuse:undefined}
               clientId={client.id}
               ratio={ratio}
               duration={duration}
@@ -2108,18 +2199,19 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                 notify('已恢复随左侧参数自动同步生成指令');
               }}
               onCopyCompiledPrompt={() => void copyPromptText(effectiveCompiledPrompt)}
-              tasks={tasks}
+              tasks={simple?tasks.filter(t=>t.mode==='ONE_CLICK'):tasks}
               onCancelTask={handleCancelTask}
               onDismissTask={handleDismissTask}
               hasPendingDraft={Boolean(draft)}
               draftShotCount={draft?.shots.length ?? 0}
               onOpenDraftReview={() => setCanvasView('draft')}
               onDiscardDraft={() => setDraft(null)}
-              batches={batches.map((b) => ({
+              batches={(simple?simpleBatches:batches).map((b) => ({
                 batchId: b.batchId,
                 roundNo: b.roundNo,
                 createdAt: b.createdAt,
                 projectId: b.project.id,
+                variantNames:simple&&b.simpleSnapshot ? directions((b.simpleSnapshot as {strategy:Strategy}).strategy,b.meta.count):undefined,
                 campaignId: b.project.campaignId,
                 videos: b.videos,
                 meta: b.meta,
@@ -2224,6 +2316,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                   </div>
                 </div>
 
+                {simple&&count>1&&<div className="sx-options"><label>批量变化<select value={strategy} onChange={e=>setStrategy(e.target.value as Strategy)}>{Object.keys(variations).map(v=><option key={v}>{v}</option>)}</select></label></div>}
                 {/* 全画幅比例 */}
                 <div className="ss-field">
                   <div className="ss-label-row">
