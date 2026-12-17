@@ -65,12 +65,15 @@ export default function Members() {
   const data = team.data;
   const members = data?.members ?? [];
   const q = query.trim().toLowerCase();
+  const [expanded,setExpanded]=useState(false);
+  const [accountState,setAccountState]=useState('');
+  const stateOf = (m:Member)=>m.status==='ACTIVE' && !m.lastLoginAt ? 'FIRST' : m.status;
   const rows = members.filter(
     (m) =>
-      (!role || m.role === role) &&
-      (!q || `${m.displayName} ${m.username}`.toLowerCase().includes(q)),
+      (!role || m.role === role) && (!accountState || stateOf(m)===accountState) &&
+      (!q || `${m.displayName} ${m.username} ${m.clients.map(c=>c.name).join(' ')} ${m.subTeams?.map(t=>t.name).join(' ') ?? ''}`.toLowerCase().includes(q)),
   );
-  const count = (s: Member['status']) => members.filter((m) => m.status === s).length;
+  const count = (s: Member['status']) => members.filter((m) => stateOf(m) === s).length;
   const selected = members.find((m) => m.username === open);
   // 本周活跃：最近 7 天登录过，或者这周出过片 / 用过积分
   const weekActive = members.filter(
@@ -115,18 +118,7 @@ export default function Members() {
               <button type="button" className="btn-outline" onClick={() => setRelayOpen(true)}>
                 <span>上游中转通道</span>
               </button>
-              <button
-                type="button"
-                className="btn-outline"
-                onClick={() => navigate('/team/groups?new=1')}
-              >
-                <I n="layers" size="sm" />
-                <span>新建团队</span>
-              </button>
-              <button type="button" className="btn-dark" onClick={() => navigate('/team/new')}>
-                <I n="plus" size="sm" />
-                <span>新增成员</span>
-              </button>
+              <button type="button" className="btn-outline" onClick={()=>navigate('/team/workload')}>查看工作负荷 →</button>
             </>
           )}
         </div>
@@ -145,12 +137,13 @@ export default function Members() {
               ，可以看团队成员；开通成员、改角色和负责的客户要找管理员。
             </p>
           )}
-          <section className="kpi-grid">
+          <button type="button" className="ar-metrics" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'收起费用与产出 ↑':'展开费用与产出 ↓'}</button>
+          <section className={'kpi-grid ar-stats'+(expanded?'':' short')}>
             <div className="kpi-card">
               <span className="kpi-label">成员总数</span>
               <span className="kpi-value num">{members.length}</span>
               <span className="kpi-meta">
-                正常 {count('ACTIVE')} · 待激活 {count('PENDING')} · 停用 {count('DISABLED')}
+                正常 {count('ACTIVE')} · 待首次登录 {members.filter(m=>stateOf(m)==='FIRST').length} · 待激活 {count('PENDING')} · 停用 {count('DISABLED')}
               </span>
             </div>
             <div className="kpi-card">
@@ -208,34 +201,39 @@ export default function Members() {
                 type="button"
                 className={`role-pill${!role ? ' is-active' : ''}`}
                 aria-pressed={!role}
-                onClick={() => setRole('')}
+                onClick={() => {setRole('');goPage(1)}}
               >
                 全部
               </button>
-              {(['ADMIN', 'LEAD', 'MAKER', 'BUYER'] as const).map((k) => ROLES.find((x) => x.key === k)!).map((r) => (
+              {(['ADMIN', 'LEAD', 'MAKER', 'BUYER', 'VIEWER'] as const).map((k) => ROLES.find((x) => x.key === k)!).map((r) => (
                 <button
                   key={r.key}
                   type="button"
                   className={`role-pill${role === r.key ? ' is-active' : ''}`}
                   aria-pressed={role === r.key}
-                  onClick={() => setRole(role === r.key ? '' : r.key)}
+                  onClick={() => {setRole(role === r.key ? '' : r.key);goPage(1)}}
                 >
                   {r.key === 'BUYER' ? '投手复盘' : r.label}
                 </button>
               ))}
             </nav>
+            <select className="gy-select" aria-label="成员状态" style={{width:'auto',minWidth:118,fontSize:13}}
+              value={accountState} onChange={e=>{setAccountState(e.target.value);goPage(1)}}>
+              <option value="">全部状态</option><option value="ACTIVE">正常</option>
+              <option value="FIRST">待首次登录</option><option value="PENDING">待激活</option><option value="DISABLED">停用</option>
+            </select>
             <label className="search-box">
               <I n="search" size="sm" />
               <input
                 aria-label="搜索成员"
-                placeholder="搜索姓名或登录账号"
+                placeholder="姓名、账号、客户或分团队"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {setQuery(e.target.value);goPage(1)}}
               />
             </label>
           </div>
           <section className="table-card">
-            <table className="member-table">
+            <div className="gy-table-scroll" tabIndex={0}><table className="member-table">
               <thead>
                 <tr>
                   <th>成员</th>
@@ -324,12 +322,12 @@ export default function Members() {
                 {!rows.length && (
                   <tr>
                     <td colSpan={11} className="m-empty">
-                      没有找到匹配的成员
+                      没有找到匹配的成员 <button className="role-pill" onClick={()=>{setQuery('');setAccountState('');setRole('');goPage(1)}}>清除筛选</button>
                     </td>
                   </tr>
                 )}
               </tbody>
-            </table>
+            </table></div>
             {rows.length > 0 && (
               <footer className="pager">
                 <span className="pg-meta num">

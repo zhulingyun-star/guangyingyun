@@ -9,7 +9,7 @@ import '../ai-saas-source/fronted/src/gy/theme-a.css';
 // First entry on "/" opens directly onto "/home" to match http://guangyingyunai.com/home;
 // in-app navigation to "/" (项目) continues working normally.
 try {
-  if (window.location.pathname === '/' && !sessionStorage.getItem('gy-live-booted')) {
+  if (window.location.pathname === '/' && !window.location.search && !sessionStorage.getItem('gy-live-booted')) {
     sessionStorage.setItem('gy-live-booted', '1');
     window.history.replaceState(null, '', '/home');
   }

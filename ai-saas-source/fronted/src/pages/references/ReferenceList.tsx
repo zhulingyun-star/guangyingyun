@@ -67,14 +67,14 @@ function HotPicks({ rank, shown }: { rank: string; shown: HotPick[] }) {
                 <I n={p.source.startsWith('蝉妈妈') ? 'chart' : 'play'} size="xs" />
                 {p.source}
               </span>
-              <span className="heat-pill num">热度 {p.heat}</span>
+              <span className="heat-pill num">热度 {p.heat>=10000?(p.heat/10000).toFixed(1)+'万':p.heat}</span>
               {p.duration > 0 && <span className="dur-pill num">{mmss(p.duration)}</span>}
             </div>
             <div className="card-body">
               <b className="card-title">{p.title}</b>
               <div className="card-meta">
                 <span className="cat-tag">{p.category}</span>
-                <Link className="sku-link" to="/p/new?mode=remake">
+                <Link className="sku-link" to="/create/remake" state={{clientId:client.id,idea:'参考《'+p.title+'》的开场和节奏，基于所选商品做原创改编。'}}>
                   选 SKU 复刻
                   <I n="chev-r" size="xs" />
                 </Link>
@@ -119,7 +119,8 @@ export default function ReferenceList() {
   const mine = params.get('view') === 'mine' || folder !== 'all' || !!(params.get('q') ?? '').trim();
   const inView = inFolder(refs, folders, folder);
   const q = query.trim().toLowerCase();
-  const rows = inView.filter(
+  const stage=params.get('stage') ?? 'all';
+  const rows = inView.filter(r=>!mine || stage==='all' || (stage==='ready' ? r.storyboard.hasReport : !r.storyboard.hasReport)).filter(
     (r) => !q || `${r.name} ${r.fileName} ${r.hook ?? ''}`.toLowerCase().includes(q),
   );
   const size = SIZES.includes(Number(params.get('size'))) ? Number(params.get('size')) : SIZES[0];
@@ -191,7 +192,7 @@ export default function ReferenceList() {
         ? '还没有参考视频，点左上「上传参考视频」'
         : q
           ? `没有找到“${query.trim()}”`
-          : '这个文件夹还没有参考视频';
+          : stage !== 'all' ? '暂无符合筛选条件的参考视频' : '这个文件夹还没有参考视频';
 
   const table = (
     <div className="ref-table" role="list" aria-label="参考视频">
@@ -247,7 +248,7 @@ export default function ReferenceList() {
             {r.usedBy.length}
           </span>
           <span className="ref-cell">
-            <Link className="act-link" to={`/p/new?mode=remake&reference=${r.assetId}`}>
+            <Link className="act-link" to={`/create/remake?reference=${r.assetId}`}>
               去复刻
               <I n="chev-r" size="xs" />
             </Link>
@@ -372,7 +373,7 @@ export default function ReferenceList() {
               type="button"
               className={`side-item${!mine ? ' is-active' : ''}`}
               aria-current={!mine ? 'true' : undefined}
-              onClick={() => set({ view: null, folder: null })}
+              onClick={() => set({ view: null, folder: null, q:null, stage:null })}
             >
               <I n="flame" />
               <span className="lbl">爆款选片</span>
@@ -415,14 +416,14 @@ export default function ReferenceList() {
             <h1 className="stage-title">
               {title}{' '}
               <span className="cnt num" aria-hidden="true">
-                {mine ? inView.length : (hotPicks.data?.length ?? 0)}
+                {mine ? rows.length : hotRows.length}
               </span>
             </h1>
             <div className="view-switch" role="group" aria-label="视图">
               <A
                 className={`vs-item${!mine ? ' is-active' : ''}`}
                 pressed={!mine}
-                onClick={() => set({ view: null, folder: null })}
+                onClick={() => set({ view: null, folder: null, q:null, stage:null })}
               >
                 爆款选片
               </A>
@@ -447,6 +448,9 @@ export default function ReferenceList() {
                   {r}
                 </A>
               ))}
+            {mine && [['all','全部'],['ready','已拆解'],['todo','待拆解']].map(([k,label])=>
+              <A key={k} className={'rank-pill'+(stage===k?' is-active':'')} pressed={stage===k} onClick={()=>set({stage:k,view:'mine'})}>{label}</A>
+            )}
             <label className="refs-search">
               <I n="search" size="sm" />
               <input
@@ -462,8 +466,8 @@ export default function ReferenceList() {
 
           {!mine && (
             <>
-              <HotMemes />
               <HotPicks rank={rank} shown={hotPage.rows} />
+              <HotMemes />
               <section className="mine-sec">
                 <div className="mine-head">
                   <b className="mine-title">我的参考视频</b>

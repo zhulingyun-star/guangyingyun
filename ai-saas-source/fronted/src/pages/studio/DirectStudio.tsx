@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
@@ -219,7 +219,7 @@ function normalizeRatio(r: string | undefined): AspectRatio {
  */
 export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const spec = MODE_SPECS[mode];
-  const { client, notify } = useWorkspace();
+  const { client, notify, username } = useWorkspace();
   const navigate = useNavigate();
   const cache = useQueryClient();
   const [params] = useSearchParams();
@@ -278,8 +278,20 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const [campaignId, setCampaignId] = useState<string>(() => params.get('campaign') ?? '');
   const [pickedCatalogItems, setPickedCatalogItems] = useState<PickedCatalogItem[]>([]);
   const userClearedProductsRef = useRef(false);
-  const [prompt, setPrompt] = useState('');
-  const [promptSource, setPromptSource] = useState<'user' | 'ai' | 'empty'>('empty');
+  const location=useLocation();
+  const transfer=location.state?.clientId===client.id ? location.state as {idea?:string;catalog?:PickedCatalogItem[]} : null;
+  const draftKey = JSON.stringify(['gy:creative', transfer?.idea || transfer?.catalog?.length ? location.key : '', username, client.id, mode, params.get('campaign'), params.get('product'), params.get('sku'), params.get('reference')]);
+  const [prompt, setPrompt] = useState(() => {
+    try { return sessionStorage.getItem(draftKey) ?? transfer?.idea ?? ''; } catch { return ''; }
+  });
+  useEffect(() => {
+    try {
+      if (prompt.trim()) sessionStorage.setItem(draftKey, prompt);
+      else if(transfer?.idea) sessionStorage.setItem(draftKey,'');
+      else sessionStorage.removeItem(draftKey);
+    } catch { /* 浏览器禁止存储时仍可继续编辑 */ }
+  }, [draftKey, prompt]);
+  const [promptSource, setPromptSource] = useState<'user' | 'ai' | 'empty'>(prompt ? 'user' : 'empty');
   const [audienceAngle, setAudienceAngle] = useState('');
   const [remakeStyle, setRemakeStyle] = useState<string>(REMAKE_STYLES[0]);
   const [storySetup, setStorySetup] = useState('');
@@ -459,20 +471,36 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   // 默认选中 URL 指定的商品或品牌首个商品
   useEffect(() => {
     if (userClearedProductsRef.current || pickedCatalogItems.length > 0 || !products.length) return;
+    if (transfer?.catalog?.length) {
+      setPickedCatalogItems(transfer.catalog.filter(item=>products.some(p=>p.anchorId===item.anchorId)));
+      userClearedProductsRef.current=true;
+      return;
+    }
     const urlProd = params.get('product');
     const matched = urlProd
       ? products.find((p) => p.anchorId === urlProd || p.key === urlProd)
       : products[0];
     if (matched) {
-      setPickedCatalogItems([toSpuPickedItem(matched)]);
+      const code = params.get('sku');
+      const row = matched.info?.spec?.skus?.find(r => r.sku === code);
+      if (code && (!row || row.stock === '缺货')) {
+        userClearedProductsRef.current = true;
+        setErr('当前规格不可用，请重新选择商品。');
+        return;
+      }
+      const base = toSpuPickedItem(matched);
+      setPickedCatalogItems(row ? [{...base, level:'SKU', id:matched.anchorId+'::sku::'+code,
+        skuCode:row.sku, specLabel:row.spec, coverId:row.imageId || undefined}] : [base]);
     }
   }, [products, pickedCatalogItems.length, params]);
 
   // 复刻模式自动预选首条参考视频
   useEffect(() => {
     if (mode !== 'REMAKE' || referenceAssetId || localFolder || !refs.length) return;
-    setReferenceAssetId(refs[0].assetId);
-  }, [mode, referenceAssetId, localFolder, refs]);
+    const wanted = params.get('reference') || params.get('refId');
+    const ref = wanted ? refs.find(r=>r.assetId===wanted) : refs[0];
+    if (ref) setReferenceAssetId(ref.assetId);
+  }, [mode, referenceAssetId, localFolder, refs, params]);
 
   // URL 携带 campaign 时自动选中
   useEffect(() => {
@@ -669,6 +697,19 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     selectedSceneAsset,
   ]);
 
+  const presetKey=JSON.stringify(['gy:preset',username,client.id,mode]);
+  const settings={ratio,resolution,count,shootStyle,channel,family,duration,reviewPromptFirst,includeKeyframes};
+  const [preset,setPreset]=useState<typeof settings|null>(()=>{try{return JSON.parse(localStorage.getItem(presetKey)||'null')}catch{return null}});
+  function savePreset(){
+    try {localStorage.setItem(presetKey,JSON.stringify(settings));setPreset(settings);notify('已保存当前模式的常用参数')}catch{notify('当前浏览器无法保存参数')}
+  }
+  function applyPreset(){
+    if(!preset)return;
+    setRatio(preset.ratio);setResolution(preset.resolution);setCount(preset.count);
+    setShootStyle(preset.shootStyle);setChannel(preset.channel);setFamily(preset.family);setDuration(preset.duration);
+    setReviewPromptFirst(preset.reviewPromptFirst);setIncludeKeyframes(preset.includeKeyframes);
+    notify('已套用常用参数');
+  }
   const resetAdvancedDefaults = () => {
     setShootStyle('AUTO');
     setModelAssetId('');
@@ -1508,6 +1549,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                 {/* 主画布底部轻操作栏：灵感乍现 + 撤销 + 字数与快捷键 */}
                 <div className="ds-prompt-hero-foot">
                   <div className="ds-prompt-hero-actions">
+                  {prompt && <button type="button" className="ds-spark-btn" onClick={()=>{setPrevPromptBeforeAi(prompt);setPrompt('');setPromptSource('empty')}}>清空</button>}
                     <button
                       type="button"
                       className="ds-spark-btn"
@@ -2121,6 +2163,10 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
             </header>
 
             <div className="ds-adv-drawer-body">
+              <div className="ar-presets">
+                {preset ? <button onClick={applyPreset}>套用常用 · {preset.ratio} · {preset.duration}s · {preset.count} 条</button> : <b>常用参数</b>}
+                <button onClick={savePreset}>{preset?'更新常用参数':'存为常用'}</button>
+              </div>
               {/* 分区一（置顶免滚动）：核心输出规格与条数 */}
               <section className="ds-adv-section">
                 <header className="ds-adv-sec-head">

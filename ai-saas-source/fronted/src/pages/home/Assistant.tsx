@@ -137,9 +137,11 @@ function Pop({
  * 首页光影云助手：支持「营销创意 Agent（大白话聊创意出方向）」与「数据检索 Agent（查商品/项目/投流数据）」双模式无缝切换。
  */
 export default function Assistant({
+  onInput,
   onThreadChange,
   modes,
 }: {
+  onInput?: (data:{idea:string;catalog:PickedCatalogItem[]})=>void;
   onThreadChange?: (count: number) => void;
   modes?: { to: string; icon: IconName; title: string; flow: string }[];
 }) {
@@ -155,6 +157,7 @@ export default function Assistant({
     fileNames: string[];
     totalCount: number;
   } | null>(null);
+  useEffect(()=>{onInput?.({idea:agentMode==='creative'?text:'',catalog:pickedCatalog})},[agentMode,text,pickedCatalog,onInput]);
   const [messages, setMessages] = useState<Msg[]>([]);
   const threadRef = useRef<HTMLDivElement>(null);
   const msgRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -514,7 +517,7 @@ export default function Assistant({
       {messages.length > 0 && modes && (
         <nav className="chat-modes" aria-label="创作方式">
           {modes.map((m) => (
-            <Link key={m.title} className="cm-card" to={m.to} title={m.flow}>
+            <Link key={m.title} className="cm-card" to={m.to} state={{idea:agentMode==="creative"?text:"",catalog:pickedCatalog,clientId:client.id}} title={m.flow}>
               <I n={m.icon} size="sm" />
               <span>{m.title}</span>
             </Link>
@@ -815,14 +818,14 @@ export default function Assistant({
               </button>
             ))}
           </div>
-          <div className="quick-pills" aria-label="常用工作台入口">
+          <details className="ar-quick"><summary>更多快捷入口</summary><div className="quick-pills" aria-label="常用工作台入口">
             {SKILLS.map((s) => (
               <Link key={s.key} className="q-pill" to={s.to} title={s.hint}>
                 <I n={s.icon} size="sm" />
                 <span>{s.label}</span>
               </Link>
             ))}
-          </div>
+          </div></details>
         </div>
       )}
     </>

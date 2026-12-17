@@ -12,15 +12,16 @@ import {
   useRefreshProjects,
   utc,
 } from '../projects/data';
+import type { PickedCatalogItem } from './SpuSkuPickerModal';
 import Assistant from './Assistant';
 import './home.css';
 
 /** 四种创作方式（设计稿 .modes-grid）：对应新建项目里的 mode 参数，专业进「对话 + 确认」的界面预览。 */
 const MODES: { to: string; icon: IconName; title: string; flow: string }[] = [
-  { to: '/create/simple', icon: 'spark', title: '简易', flow: '选品 › 参数 › 可选审词 › 直出' },
-  { to: '/create/pro', icon: 'msg', title: '专业', flow: '选品 › 知识 › 提示词/出镜图 › 出片' },
-  { to: '/create/remake', icon: 'film', title: '复刻', flow: '选品 › 参考片 › 改编审词 › 出片' },
-  { to: '/create/story', icon: 'clap', title: '短剧', flow: '选品 › 人设反转 › 出镜图 › 出片' },
+  { to: '/create/simple', icon: 'spark', title: '简易', flow: '选好商品，快速出片' },
+  { to: '/create/pro', icon: 'msg', title: '专业', flow: '逐镜控制画面和台词' },
+  { to: '/create/remake', icon: 'film', title: '复刻', flow: '沿用参考片的节奏' },
+  { to: '/create/story', icon: 'clap', title: '短剧', flow: '用剧情带出商品' },
 ];
 
 const day = (v: string) => {
@@ -44,6 +45,7 @@ export default function Home() {
   const refresh = useRefreshProjects();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [creating, setCreating] = useState(false);
+  const [handoff,setHandoff]=useState<{idea:string;catalog:PickedCatalogItem[]}>({idea:'',catalog:[]});
   const [hasMessages, setHasMessages] = useState(false);
   const [q, setQ] = useState('');
   const [foldersOpen, setFoldersOpen] = useState(true);
@@ -122,7 +124,7 @@ export default function Home() {
               <I n={collapsed ? 'chev-r' : 'chev-l'} />
             </button>
           </div>
-          <Link className="side-action" to="/p/new">
+          <Link className="side-action" to="/create/simple">
             <I n="plus" />
             <span>新建项目</span>
           </Link>
@@ -199,7 +201,7 @@ export default function Home() {
             onSubmit={(e) => {
               e.preventDefault();
               const t = q.trim();
-              navigate(t ? `/?q=${encodeURIComponent(t)}` : '/');
+              navigate(t ? `/?view=tasks&q=${encodeURIComponent(t)}` : '/');
             }}
           >
             <I n="search" size="sm" />
@@ -214,12 +216,12 @@ export default function Home() {
 
         <main className={`stage${hasMessages ? ' is-chat' : ''}`}>
           <div className="stage-inner">
-            {!hasMessages && <h1 className="stage-title">光影云电商数据助手</h1>}
-            <Assistant onThreadChange={(n) => setHasMessages(n > 0)} modes={MODES} />
+            {!hasMessages && <h1 className="stage-title">今天，为哪款商品创作？</h1>}
+            <Assistant key={client.id} onInput={setHandoff} onThreadChange={(n) => setHasMessages(n > 0)} modes={MODES} />
             {!hasMessages && (
               <nav className="modes-grid" aria-label="创作方式">
                 {MODES.map((m) => (
-                  <Link key={m.title} className="mode-card" to={m.to}>
+                  <Link key={m.title} className="mode-card" to={m.to} state={{...handoff,clientId:client.id}}>
                     <div className="mode-top">
                       <I n={m.icon} />
                       <I n="chev-r" size="xs" />
@@ -230,6 +232,10 @@ export default function Home() {
                 ))}
               </nav>
             )}
+            {!hasMessages && <div className="ar-continue">
+              {recent[0] && <Link to={projectPath(recent[0])}>继续上次 · {recent[0].name}</Link>}
+              <Link to="/?view=tasks&stage=review">待审片 {projects.reduce((n,p)=>n+p.versions.unreviewed,0)} →</Link>
+            </div>}
           </div>
         </main>
       </div>

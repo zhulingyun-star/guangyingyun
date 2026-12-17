@@ -1,3 +1,4 @@
+import './gy/aurora.css';
 import GySelect from './gy/Select';
 import {
   Component,
@@ -328,10 +329,10 @@ export default function App() {
               <Route path="/home" element={<Home />} />
               <Route path="/asset-library" element={<AssetLibrary />} />
               <Route path="/create" element={<Dialogue />} />
-              <Route path="/create/simple" element={<DirectStudio mode="ONE_CLICK" />} />
-              <Route path="/create/pro" element={<DirectStudio mode="FRAMEWORK" />} />
-              <Route path="/create/remake" element={<DirectStudio mode="REMAKE" />} />
-              <Route path="/create/story" element={<DirectStudio mode="STORY" />} />
+              <Route path="/create/simple" element={<DirectStudio key={client.id + location.pathname + location.search} mode="ONE_CLICK" />} />
+              <Route path="/create/pro" element={<DirectStudio key={client.id + location.pathname + location.search} mode="FRAMEWORK" />} />
+              <Route path="/create/remake" element={<DirectStudio key={client.id + location.pathname + location.search} mode="REMAKE" />} />
+              <Route path="/create/story" element={<DirectStudio key={client.id + location.pathname + location.search} mode="STORY" />} />
               <Route path="/launch/*" element={<Navigate to="/library/data/materials" replace />} />
               <Route path="/knowledge" element={<Knowledge />} />
               <Route path="/billing" element={<Billing />} />

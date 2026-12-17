@@ -13,6 +13,8 @@ import { useCanEditKnowledge, useMemes, useRefreshLists, type Meme } from '../kn
  */
 export default function HotMemes() {
   const q = useMemes();
+  const {client}=useWorkspace();
+  const [fold,setFold]=useState(false);
   const canEdit = useCanEditKnowledge();
   const [editing, setEditing] = useState<Meme | 'new' | null>(null);
   const items = (q.data ?? []).slice(0, 10);
@@ -27,7 +29,8 @@ export default function HotMemes() {
           <I n="flame" size="sm" className="meme-flame" />
           抖音热梗 TOP 10
         </h2>
-        <small>团队手动维护 · 点击条目展开梗解释与适配建议</small>
+        <small>团队精选</small>
+        <button className="meme-add" aria-expanded={!fold} onClick={()=>setFold(!fold)}>{fold?'展开热梗':'收起热梗'}</button>
         <span className="meme-updated num">
           {latest ? `${shortDate(latest)} 更新` : '没有接抖音热榜'}
         </span>
@@ -38,7 +41,7 @@ export default function HotMemes() {
           </button>
         )}
       </div>
-      {q.error ? (
+      {fold ? null : q.error ? (
         <p className="meme-empty">热梗加载失败：{(q.error as Error).message}</p>
       ) : items.length ? (
         <div className="meme-grid">
@@ -46,7 +49,7 @@ export default function HotMemes() {
             <details
               key={m.id}
               className={`meme-card${i < 3 ? ' is-top3' : ''}`}
-              open={i === 0 || undefined}
+              name="gy-trends"
             >
               <summary>
                 <span className="meme-rank num">{i + 1}</span>
@@ -100,7 +103,7 @@ export default function HotMemes() {
                   ) : (
                     <span className="meme-rel">{m.createdBy}</span>
                   )}
-                  <Link className="meme-link" to="/p/new?mode=remake">
+                  <Link className="meme-link" to="/create/remake" state={{clientId:client.id,idea:('围绕「'+m.name+'」创作。'+m.meaning+' '+m.fit).slice(0,600)}}>
                     去复刻 ›
                   </Link>
                 </div>

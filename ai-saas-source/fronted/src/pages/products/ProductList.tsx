@@ -1,3 +1,4 @@
+import {LayoutGrid,List,SlidersHorizontal,ArrowUpRight} from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fileUrl } from '../../api';
@@ -124,7 +125,7 @@ export default function ProductList() {
   );
   const q = query.trim().toLowerCase();
   const searched = inView.filter(
-    (p) => !q || `${p.group.productName} ${p.group.sku}`.toLowerCase().includes(q),
+    (p) => !q || `${p.group.productName} ${p.group.sku} ${p.info?.spec?.spuCode ?? ""} ${skusOf(p).map(r => [r.sku,r.spec].join(" ")).join(" ")}`.toLowerCase().includes(q),
   );
   const genders = ['男款', '女款', '男女同款'].filter((g) =>
     searched.some((p) => genderOf(p) === g),
@@ -138,8 +139,16 @@ export default function ProductList() {
     (p) =>
       (!g || genderOf(p) === g) && (!cat || categoryOf(p) === cat) && (!st || stateOf(p) === st),
   );
-  const page = useListPage(rows, size);
-  const firstKey = page.rows[0]?.key;
+  const displayRows = rows.flatMap(p => {
+    const specs = skusOf(p);
+    if (view !== 'sku' || specs.length === 0) return [{p, index: -1}];
+    const matchProduct = [p.group.productName,p.group.sku,p.info?.spec?.spuCode]
+      .some(value => value?.toLowerCase().includes(q));
+    return specs.map((_, index) => ({p,index})).filter(({index}) =>
+      !q || matchProduct || [specs[index].sku,specs[index].spec].join(' ').toLowerCase().includes(q));
+  });
+  const page = useListPage(displayRows, size);
+  const firstKey = page.rows[0]?.p.key;
   useEffect(() => {
     if (autoOpened.current || !firstKey || view === 'sku') return;
     autoOpened.current = true;
@@ -213,7 +222,11 @@ export default function ProductList() {
   ];
 
   /** 操作列：已核对去出片；待核对、失败去核对；还没分析去分析 */
-  const ops = (p: ProductItem, withEdit: boolean) => {
+  const ops = (p: ProductItem, withEdit: boolean, sku?: string) => {
+    if (sku && p.images.length) {
+      const query = new URLSearchParams({product:p.anchorId, sku, mode:'oneclick'});
+      return <A className="op-main" onClick={() => navigate('/create/simple?' + query)}>用此规格创作</A>;
+    }
     const [, tone] = analysisLabel(p);
     const edit = withEdit && (
       <A className="op-sub" onClick={() => openDetail(p)}>
@@ -223,7 +236,7 @@ export default function ProductList() {
     if (tone === 'ok')
       return (
         <>
-          <A className="op-main" onClick={() => navigate(`/p/new?product=${p.anchorId}`)}>
+          <A className="op-main" onClick={() => navigate(`/create/simple?product=${p.anchorId}`)}>
             去出片
           </A>
           {edit}
@@ -309,6 +322,9 @@ export default function ProductList() {
       {!items.length && <span className="chip-none">商品分析里还没有这项</span>}
     </div>
   );
+  const [layout,setLayout]=useState(()=>{try{return localStorage.getItem('gy-product-layout') || 'grid'}catch{return 'grid'}});
+  const [expand,setExpand]=useState(false);
+  const cardMode=view==='all' && layout==='grid';
   const empty = error
     ? `商品库加载失败：${(error as Error).message}`
     : isPending
@@ -370,9 +386,8 @@ export default function ProductList() {
                 onChange={(e) => setParam({ q: e.target.value })}
               />
             </label>
-            <button type="submit" className="btn-dark">
-              搜索
-            </button>
+            <button className="btn-outline" type="button" aria-expanded={expand} onClick={()=>setExpand(!expand)}><SlidersHorizontal size={15}/>筛选{[g,cat,st].filter(Boolean).length || ''}</button>
+            {view==='all' && <div className="ar-switch">{([['grid',LayoutGrid,'网格'],['list',List,'列表']] as const).map(([id,Icon,label])=><button type="button" key={id} title={label} aria-label={label} aria-pressed={layout===id} onClick={()=>{setLayout(id);try{localStorage.setItem('gy-product-layout',id)}catch{}}}><Icon size={16}/></button>)}</div>}
             <button type="button" className="btn-outline" onClick={() => setImportOpen(true)}>
               <I n="upload" size="sm" />
               <span>飞书同步 / 批量导入</span>
@@ -383,19 +398,38 @@ export default function ProductList() {
             </button>
           </form>
 
-          <div className="filter-chips">
+          {(expand || g || st || cat) && <div className="filter-chips">
+            {(g||st||cat) && <button className="ar-reset" onClick={()=>{setParam({g:null,st:null,cat:null});setExpand(false)}}>重置筛选</button>}
             {chipRow('性别', 'g', g, genders, genderOf)}
             {chipRow('品类', 'cat', cat, cats, categoryOf)}
             {chipRow('状态', 'st', st, states, stateOf)}
-          </div>
-
-          <section className="table-card">
-            <table className="goods-table">
+          </div>}
+          <section className={cardMode?'ar-catalog':'table-card'}>
+            {cardMode?<div className="ar-products">
+              {page.rows.map(({p})=>{
+                const name=p.group.productName;
+                const price=priceOf(p);
+                const ready=stateOf(p)==='已锁形';
+                return <article key={p.key} className="ar-product">
+                  <button className="ar-cover" onClick={()=>openDetail(p)} aria-label={'查看 '+name}>
+                    {p.images.length?<img src={fileUrl(client.id,p.group.cover.id)} alt=""/>:<span>补充商品图</span>}
+                    <span className="ar-status" data-ready={ready}>{stateOf(p)}</span>
+                  </button>
+                  <div className="ar-caption"><button onClick={()=>openDetail(p)}>{name}</button>
+                    <small>{p.group.sku || categoryOf(p)} · {Math.max(1,skusOf(p).length)} 个规格 · {p.images.length} 张图</small>
+                    <div><strong>{price?.now || '暂未定价'}</strong>
+                    <button className="ar-start" onClick={()=>p.images.length?navigate('/create/simple?product='+p.anchorId):openDetail(p)}>{p.images.length?'开始创作':'完善资料'}<ArrowUpRight size={14}/></button></div>
+                  </div>
+                </article>
+              })}
+              {!page.count && <p>{empty}</p>}
+            </div>:<>
+            <div className="gy-table-scroll" tabIndex={0}><table className="goods-table">
               <thead>
                 <tr>
                   <th>{view === 'sku' ? '商品与 SKU' : '商品与 SPU'}</th>
-                  <th>规格</th>
-                  <th>图片</th>
+                  <th>{view === 'sku' ? '规格卖点' : '规格'}</th>
+                  <th>素材</th>
                   <th>品类</th>
                   <th>性别</th>
                   <th className="num">价格</th>
@@ -410,13 +444,13 @@ export default function ProductList() {
                     <td colSpan={9}>{empty}</td>
                   </tr>
                 ) : (
-                  page.rows.map((p) => {
+                  page.rows.map(({p,index}) => {
                     const expanded = view !== 'sku' && open.has(p.key);
                     const when = stamp(updatedAt(p));
                     const gender = genderOf(p);
                     return (
-                      <Fragment key={p.key}>
-                        <tr
+                      <Fragment key={p.key + ":" + index}>
+                        {index < 0 && <tr
                           className={expanded ? 'is-spu' : undefined}
                           tabIndex={0}
                           aria-label={`查看商品 ${p.group.productName}`}
@@ -496,16 +530,16 @@ export default function ProductList() {
                           <td className="col-op" onClick={(e) => e.stopPropagation()}>
                             {ops(p, true)}
                           </td>
-                        </tr>
-                        {expanded &&
+                        </tr>}
+                        {(expanded || index >= 0) &&
                           (skusOf(p).length ? skusOf(p) : [null]).map((r, i) => {
+                            if (index >= 0 && i !== index) return null;
                             const boundImg =
-                              (r?.imageId && p.images.find((a) => a.id === r.imageId)) ||
-                              p.images[i % Math.max(1, p.images.length)];
+                              p.images.find(a => a.id === r?.imageId);
                             return (
-                              <tr key={r?.sku || i} className="is-sku">
+                              <tr key={i} className="is-sku" tabIndex={0} onClick={()=>openDetail(p)} onKeyDown={e=>{if(e.key === "Enter" && e.target === e.currentTarget) openDetail(p)}}>
                                 <td>
-                                  <div className="sku-indent" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  <div className={index>=0?"sku-indent sku-flat":"sku-indent"} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                     {boundImg && (
                                       <img
                                         className="mini-slot"
@@ -515,7 +549,7 @@ export default function ProductList() {
                                       />
                                     )}
                                     <div>
-                                      <b>{r?.spec || [r?.color, r?.size].filter(Boolean).join(' · ') || '默认规格'}</b>
+                                      <b>{index >= 0 ? p.group.productName + ' · ' : ''}{r?.spec || [r?.color, r?.size].filter(Boolean).join(' · ') || '默认规格'}</b>
                                       <small className="num" style={{ display: 'block' }}>
                                         {r?.sku || p.group.sku || 'SKU 未设置'}
                                         {r?.stock ? ` · ${r.stock}` : ''}
@@ -524,14 +558,14 @@ export default function ProductList() {
                                   </div>
                                 </td>
                                 <td className="muted" title={r?.sellingPoint || r?.note || undefined}>
-                                  {r?.sellingPoint || r?.note || (i === 0 ? '主推规格' : '常规')}
+                                  {r?.sellingPoint || r?.note || '—'}
                                 </td>
                                 <td className="muted num">
                                   {r?.images
                                     ? `${r.images} 图${Number(r.videos) > 0 ? ` · ${r.videos} 视频` : ''}`
                                     : `${p.images.length} 图`}
                                 </td>
-                                <td className="muted">—</td>
+                                <td className="muted">{categoryOf(p) || "—"}</td>
                                 <td className="muted">{gender || '—'}</td>
                                 <td className="num price">
                                   {r ? (
@@ -546,7 +580,7 @@ export default function ProductList() {
                                 <td>{status(p)}</td>
                                 <td className="muted num">{when}</td>
                                 <td className="col-op" onClick={(e) => e.stopPropagation()}>
-                                  {ops(p, false)}
+                                  {r?.stock === "缺货" ? <span className="muted">缺货</span> : ops(p, false, r?.sku)}
                                 </td>
                               </tr>
                             );
@@ -556,7 +590,7 @@ export default function ProductList() {
                   })
                 )}
               </tbody>
-            </table>
+            </table></div></>}
             {!isPending && !!rows.length && (
               <Pager
                 total={page.count}

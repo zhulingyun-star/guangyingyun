@@ -1,3 +1,4 @@
+import QuickFilter from '../../gy/QuickFilter';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -754,6 +755,7 @@ function AllGrid({
 }) {
   const { client, notify } = useWorkspace();
   const navigate = useNavigate();
+  const [term,setTerm]=useState('');
   const [group, setGroup] = useState('all');
   const [kind, setKind] = useState<'全部' | '视频' | '图片' | '未导出' | '已导出' | '已归档'>('全部');
   const refreshVideos = useQueryClient();
@@ -808,7 +810,11 @@ function AllGrid({
     group === 'all' ||
     (group.startsWith('c:') ? `c:${catOf(r)}` === group : `p:${productOf(r)}` === group);
   const isVideoRow = (r: Row) => r.type === 'video' || isVideo(r.a);
-  const inGroup = allRows.filter(inGroupOf);
+  const inGroup = allRows.filter(inGroupOf).filter(r=>{
+    const fields = r.type==='video' ? [r.v.projectName,r.v.product?.name,r.v.code,r.v.standardName]
+      : [r.a.name,r.a.tags,r.a.sku,r.a.metadata.productName];
+    return fields.join(' ').toLowerCase().includes(term.trim().toLowerCase());
+  });
   const EXPORT: Record<string, string> = { 未导出: 'NONE', 已导出: 'EXPORTED', 已归档: 'ARCHIVED' };
   const rows = inGroup.filter((r) =>
     kind === '全部'
@@ -821,6 +827,12 @@ function AllGrid({
   );
   const paged = usePaged(rows);
   const keyOf = (r: Row) => (r.type === 'video' ? `v-${r.v.id}` : `a-${r.a.id}`);
+  const [preview,setPreview]=useState('');
+  const mediaRows=rows.filter(r=>r.type==='video'?r.v.hasOutput:/^(video|image)\//.test(r.a.mime));
+  const index=mediaRows.findIndex(r=>keyOf(r)===preview);
+  const current=mediaRows[index];
+  const shift=(d:number)=>setPreview(keyOf(mediaRows[(index+d+mediaRows.length)%mediaRows.length]));
+  const show=(r:Row)=>mediaRows.includes(r) && <button className="ar-peek" aria-label="快速预览" onClick={()=>setPreview(keyOf(r))}>预览</button>;
   const toggle = (k: string) =>
     setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
   const exportPicked = () => {
@@ -874,7 +886,7 @@ function AllGrid({
         current={group}
         onSelect={(g) => {
           setGroup(g);
-          paged.reset();
+          setPicked([]); paged.reset();
         }}
       />
       <main className="main">
@@ -887,7 +899,7 @@ function AllGrid({
                 pressed={kind === s}
                 onClick={() => {
                   setKind(s);
-                  paged.reset();
+                  setPicked([]); paged.reset();
                 }}
               >
                 <span>{s}</span>
@@ -910,6 +922,30 @@ function AllGrid({
             </A>
           </span>
         </div>
+        {current && <dialog aria-label="素材预览" className="ar-lightbox" ref={el=>{if(el&&!el.open)el.showModal()}}
+          onCancel={()=>setPreview('')} onKeyDown={e=>{
+            if(e.key==='ArrowRight')shift(1);
+            if(e.key==='ArrowLeft')shift(-1);
+          }}>
+          <header><b>{current.type==='video'?videoName(current.v):current.a.name}</b>
+          <button onClick={()=>setPreview('')}>关闭 ×</button></header>
+          {current.type==='asset' && current.a.mime.startsWith('image/') ?
+            <img alt={current.a.name} src={fileUrl(client.id,current.a.id)}/> :
+            <video key={preview} controls playsInline src={current.type==='video'?jobUrl(client.id,current.v.id):fileUrl(client.id,current.a.id)}/>}
+          <footer><button onClick={()=>shift(-1)}>← 上一个</button>
+          <span>{index+1} / {mediaRows.length}</span>
+          <button onClick={()=>shift(1)}>下一个 →</button>
+          <button onClick={()=>toggle(preview)}>{picked.includes(preview)?'取消选择':'选中素材'}</button></footer>
+        </dialog>}
+        <div className="gy-filterline">
+          <QuickFilter label="搜索素材、商品或编号" value={term} change={v=>{setTerm(v);setPicked([]);paged.reset()}}/>
+          <span aria-live="polite">{rows.length} 项</span>
+          {paged.rows.length>0 && <button type="button" onClick={()=>{
+            const keys=paged.rows.map(keyOf);
+            setPicked(old=>keys.every(k=>old.includes(k)) ? old.filter(k=>!keys.includes(k)) : [...new Set([...old,...keys])]);
+          }}>{paged.rows.every(r=>picked.includes(keyOf(r)))?'取消本页选择':'全选本页'}</button>}
+          {!!picked.length && <button type="button" onClick={()=>setPicked([])}>清空选择</button>}
+        </div>
         <section className="cards-grid" aria-label="全部素材">
           {paged.rows.map((r) => {
             if (r.type === 'video') {
@@ -920,7 +956,7 @@ function AllGrid({
               return (
                 <article key={keyOf(r)} className="asset-card">
                   <div className="card-cover">
-                    {pickBox(keyOf(r), title)}
+                    {pickBox(keyOf(r), title)}{show(r)}
                     {v.product?.coverId ? (
                       <img src={fileUrl(client.id, v.product.coverId)} alt="" loading="lazy" />
                     ) : v.hasOutput ? (
@@ -971,7 +1007,7 @@ function AllGrid({
             return (
               <article key={keyOf(r)} className="asset-card">
                 <div className={`card-cover${ip ? ' ip-cover' : ''}`}>
-                  {pickBox(keyOf(r), a.name)}
+                  {pickBox(keyOf(r), a.name)}{show(r)}
                   {ip ? (
                     <span className="ip-mark">{String(meta.ipName ?? a.name.split(' ')[0])}</span>
                   ) : isVideo(a) ? (
@@ -1021,7 +1057,7 @@ function AllGrid({
                 ? `加载失败：${(error as Error).message}`
                 : pending
                   ? '正在加载素材…'
-                  : '这个客户还没有任何素材'}
+                  : term || group!=='all' || kind!=='全部' ? '没有匹配的素材' : '这个客户还没有任何素材'}
             </p>
           )}
         </section>

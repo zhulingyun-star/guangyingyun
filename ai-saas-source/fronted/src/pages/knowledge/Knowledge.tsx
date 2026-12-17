@@ -1,3 +1,4 @@
+import QuickFilter from '../../gy/QuickFilter';
 import GySelect from '../../gy/Select';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -101,7 +102,11 @@ export default function Knowledge() {
   const rules = (presets.data ?? []).filter((p) => p.kind === 'RULE');
   const memeList = memes.data ?? [];
   const words = guards.data ?? [];
-  const entries: Entry[] = [
+  const [compact,setCompact]=useState(false);
+  const [filter,setFilter]=useState('');
+  const term=filter.trim().toLowerCase();
+  const guardMatches=(cat==='all'||cat==='brand') ? words.filter(g=>[g.word,g.note].join(' ').toLowerCase().includes(term)).length : 0;
+  const source: Entry[] = [
     ...rules
       .filter((r) => cat === 'all' || CAT_OF[ruleCat(r)] === cat)
       .map((r) => ({
@@ -123,6 +128,7 @@ export default function Knowledge() {
         }))
       : []),
   ];
+  const entries = source.filter(e=>[e.title,...(e.type==='rule' ? [e.rule.content] : [e.meme.meaning,e.meme.fit,...e.meme.tags])].join(' ').toLowerCase().includes(term));
   const ofCat = (c: RuleCat) => rules.filter((r) => ruleCat(r) === c).length;
   const counts: Record<Cat, number> = {
     all: rules.length + memeList.length + words.length,
@@ -240,7 +246,7 @@ export default function Knowledge() {
               {title}{' '}
               {!svc && (
                 <em className="num" aria-hidden="true">
-                  {counts[cat]}
+                  {term ? entries.length+guardMatches : counts[cat]}
                 </em>
               )}
             </h1>
@@ -283,10 +289,18 @@ export default function Knowledge() {
             />
           ) : (
             <>
-              {(cat === 'all' || cat === 'brand') && <GuardNotes canEdit={canEdit} />}
+              <div className="gy-filterline">
+                <div className="ar-switch">
+                  <button aria-pressed={!compact} onClick={()=>setCompact(false)}>卡片</button>
+                  <button aria-pressed={compact} onClick={()=>setCompact(true)}>列表</button>
+                </div>
+                <QuickFilter label="搜索规则、热梗或禁用词" value={filter} change={v=>{setPage(1);setFilter(v)}}/>
+                {!!term && <span role="status">匹配 {entries.length+guardMatches} 条</span>}
+              </div>
+              {(cat === 'all' || cat === 'brand') && <GuardNotes canEdit={canEdit} term={term} />}
               {(
                 <section className="table-card">
-                  <div className="kb-notes" role="list" aria-label="知识条目">
+                  <div className={compact?"kb-notes ar-compact":"kb-notes"} role="list" aria-label="知识条目">
                     {shown.map((e) => (
                       <button
                         key={`${e.type}-${e.id}`}
@@ -312,6 +326,7 @@ export default function Knowledge() {
                           )}
                         </span>
                         <span className="knote-title">{e.title}</span>
+                        <span className="ar-summary">{e.type==='rule'?e.rule.content:e.meme.meaning || e.meme.fit}</span>
                         <span className="knote-foot">
                           <span
                             className={`st ${!e.on ? 'is-off' : e.type === 'rule' && e.rule.level === 'MUST' ? 'is-must' : 'is-ok'}`}
@@ -323,11 +338,11 @@ export default function Knowledge() {
                         </span>
                       </button>
                     ))}
-                    {!shown.length && (
+                    {!shown.length && !(term && guardMatches) && (
                       <p className="k-none">
                         {loading
                           ? '正在加载…'
-                          : cat === 'all'
+                          : term ? '未找到匹配内容，试试更短的关键词。' : cat === 'all'
                             ? '知识库还是空的。可以上传话术文档，或者新建一条规则。'
                             : '这一类还没有知识。新建规则时选好分类，就会出现在这里。'}
                       </p>
@@ -385,14 +400,14 @@ export default function Knowledge() {
 }
 
 /** 防串牌黑名单便签：每个词一张签，按层级（平台 / 品牌 / 团队自定）上色；可以加、删 */
-function GuardNotes({ canEdit }: { canEdit: boolean }) {
+function GuardNotes({ canEdit, term }: { canEdit: boolean; term:string }) {
   const { client, notify } = useWorkspace();
   const q = useGuardWords();
   const refresh = useRefreshLists();
   const [word, setWord] = useState('');
   const [kind, setKind] = useState<GuardKind>('BRAND');
   const [busy, setBusy] = useState(false);
-  const items = q.data ?? [];
+  const items = (q.data ?? []).filter(g=>[g.word,g.note].join(' ').toLowerCase().includes(term));
   const add = async () => {
     const w = word.trim();
     if (w.length < 2) return notify('至少 2 个字，太短会误伤正常台词');

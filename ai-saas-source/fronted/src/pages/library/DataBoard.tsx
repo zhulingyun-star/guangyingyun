@@ -1,3 +1,4 @@
+import '../../gy/quick-filter.css';
 import DateInput from '../../gy/DateInput';
 import GySelect from '../../gy/Select';
 import type { ReactNode } from 'react';
@@ -239,6 +240,10 @@ function Materials() {
   });
   const d = q.data;
   const S = d?.summary;
+  const items=d?.items ?? [];
+  const ranked=items.filter(r=>r.netRoi!=null && (r.totalCost??0)>0).sort((a,b)=>b.netRoi!-a.netRoi!);
+  const best=ranked[0];
+  const warnings=items.filter(r=>r.phase==='衰退预警');
   const P = d?.previous;
   const pctDelta = (cur?: number | null, prev?: number | null) =>
     cur == null || !prev ? null : ((cur - prev) / Math.abs(prev)) * 100;
@@ -290,6 +295,13 @@ function Materials() {
         <td>
           <div className="prod-cell">
             <b>{r.productName ?? '—'}</b>
+            {r.productId && <Link
+              className="gy-iterate" aria-label={'同款再创作：'+name}
+              to={'/create/pro?'+new URLSearchParams({product:r.productId,fromJob:r.jobId})}
+              state={{clientId:client.id,idea:('参考《'+name+'》为'+(r.productName || '同款商品')+
+                '设计一版对照素材。保留商品、受众与核心卖点，只替换前三秒开场，用真实使用场景引出需求。').slice(0,600)}}>
+              同款再创作 ↗
+            </Link>}
             <small className="num">{r.spu ? `SPU-${r.spu}` : ''}</small>
           </div>
         </td>
@@ -386,6 +398,12 @@ function Materials() {
               );
             })}
           </section>
+          {!onlyJob && items.length>0 && <aside className="ar-insights" aria-label="本页素材速览">
+            <b>本页速览</b>
+            {best ? <Link to={'/library/'+best.jobId} title={best.title}>净 ROI 最高 · {best.productName || best.title} <strong>{roi(best.netRoi)}</strong> ↗</Link> : <span>暂无可比较的净 ROI</span>}
+            {warnings.length>0 && <Link className="ar-alert" to={'/library/'+warnings[0].jobId}>衰退预警 {warnings.length} 条 · 查看首条</Link>}
+            <Link to="/library/data/suggestions">查看投放建议 →</Link>
+          </aside>}
           {!onlyJob && d.trend && d.trend.some((t) => t.netRoi != null) && (
             <RoiTrend points={d.trend} />
           )}

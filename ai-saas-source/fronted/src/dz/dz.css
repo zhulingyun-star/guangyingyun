@@ -3703,3 +3703,17 @@
 
 /* 1) 页面转场：150ms 轻柔淡入 */
 .view:target, .模板-光影云平台:not(:has(.view:target)) .view-home { animation: viewFade 0.15s var(--ease) both; }
+
+/* 窄屏仅滚动列表，保留工具栏与分页。 */
+.dz-view .gy-table-scroll { max-width:100%; overflow-x:auto; scrollbar-width:thin; }
+.dz-view .gy-table-scroll:focus-visible { outline:2px solid #36b285; outline-offset:-2px; }
+.dz-view .gy-table-scroll :is(th,td) { padding-inline:10px; }
+.view-team .filter-row { flex-wrap:wrap; gap:10px; }
+.view-team .role-pills { max-width:100%; overflow:auto; }
+.view-team .member-cell, .view-team .member-table td { white-space:nowrap; }
+.view-team .member-table .m-clients { max-width:132px; overflow:hidden; text-overflow:ellipsis; }
+.view-products .goods-table tr.is-sku { cursor:pointer; }
+.view-products .goods-table .sku-flat { padding-left:0; margin-left:0; }
+.view-products .goods-table tr.is-sku td:not(:nth-child(2)) { white-space:nowrap; }
+.view-products .goods-table tr.is-sku td:nth-child(2) { min-width:130px; max-width:210px; line-height:1.5; }
+.view-projects .gy-table-scroll .proj-table { min-width:880px; }

@@ -413,7 +413,7 @@ export default function ReferenceDetail() {
           </Btn>
           <Btn
             variant="primary"
-            onClick={() => navigate(`/p/new?mode=remake&reference=${encodeURIComponent(id)}`)}
+            onClick={() => navigate(`/create/remake?reference=${encodeURIComponent(id)}`)}
           >
             用它新建项目
           </Btn>

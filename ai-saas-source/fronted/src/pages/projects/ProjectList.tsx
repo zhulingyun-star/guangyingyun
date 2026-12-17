@@ -187,7 +187,7 @@ export default function ProjectList() {
     if (campStatus !== 'all' && c.status !== campStatus) return false;
     if (
       cq &&
-      !`${c.name} ${c.subTeamName} ${c.description} ${c.products.map((p) => p.name).join(' ')}`
+      !`${c.name} ${c.subTeamName} ${c.description} ${c.products.map((p) => [p.name,p.sku].join(' ')).join(' ')}`
         .toLowerCase()
         .includes(cq)
     )
@@ -206,11 +206,13 @@ export default function ProjectList() {
   ];
   const whoParam = params.get('who');
   const who = whoParam && creators.some(([u]) => u === whoParam) ? whoParam : null;
+  const attention = (p: ProjectItem) => ['FAILED','BLOCKED'].includes(p.versions?.latestStatus ?? '');
   const stageParam = params.get('stage');
   const stage =
-    stageParam === 'week' || (stageParam && stageParam in STAGE_LABEL) ? stageParam : null;
+    stageParam === 'attention' || stageParam === 'running' || stageParam === 'week' || (stageParam && stageParam in STAGE_LABEL) ? stageParam : null;
+  const taskStage = (p:ProjectItem) => p.versions?.running ? 'running' : attention(p) ? 'attention' : p.versions?.unreviewed ? 'review' : projectStage(p);
   const matchStage = (p: ProjectItem, st: string | null) =>
-    !st || (st === 'week' ? deliveredThisWeek(p) : projectStage(p) === st);
+    !st || (st === 'week' ? deliveredThisWeek(p) : taskStage(p) === st);
   const durs = DURS.filter(([, , t]) => inView.some((p) => t(p.duration)));
   const durParam = params.get('dur');
   const dur = durs.some(([k]) => k === durParam) ? durParam : null;
@@ -224,14 +226,16 @@ export default function ProjectList() {
       (!pic || p.ratio === pic || p.resolution === pic) &&
       (!who || p.creator === who) &&
       (!q ||
-        `${p.name} ${p.campaignName ?? ''} ${p.product?.name ?? ''} ${p.reference?.name ?? ''} ${MODE_LABEL[p.mode]}`
+        `${p.name} ${p.campaignName ?? ''} ${p.product?.name ?? ''} ${p.reference?.name ?? ''} ${p.product?.sku ?? ''} ${p.creatorName ?? ''} ${MODE_LABEL[p.mode]}`
           .toLowerCase()
           .includes(q)),
   );
   const rows = base.filter((p) => matchStage(p, stage));
   const stageChips: [string, string, string][] = [
-    ['doing', STAGE_LABEL.doing, 'doing'],
-    ['review', STAGE_LABEL.review, 'review'],
+    ['doing', '创作中', 'doing'],
+    ['running', '出片中', 'doing'],
+    ['attention', '需处理', 'review'],
+    ['review', '待审片', 'review'],
     ['done', STAGE_LABEL.done, 'done'],
     ['week', '本周新交付', 'week'],
   ];
@@ -283,6 +287,8 @@ export default function ProjectList() {
     }
   };
 
+  const board=params.get('layout')==='board';
+  const lane=(p:ProjectItem)=>({running:'出片中',attention:'需处理',review:'待审片',done:'已交付',doing:'创作中'})[taskStage(p)];
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const goFolder = (f: string) => {
@@ -304,7 +310,7 @@ export default function ProjectList() {
         ? '还没有视频创作任务'
         : q
           ? `没有找到“${query.trim()}”`
-          : '这个文件夹还没有视频任务';
+          : inView.length ? '暂无符合筛选条件的任务' : '这个文件夹还没有视频任务';
 
   return (
     <section className="dz-view view-projects">
@@ -695,11 +701,16 @@ export default function ProjectList() {
                     </div>
                   </details>
                 </div>
+                {(mode || who || dur || pic || stage || q) && <button type="button" className="fp" onClick={()=>{
+                  const next=new URLSearchParams(params);
+                  for (const k of ['mode','who','dur','pic','stage','q']) next.delete(k);
+                  setPage(1);setParams(next,{replace:true});
+                }}>清除筛选</button>}
                 <label className="search-box">
                   <I n="search" size="sm" />
                   <input
                     aria-label="搜索视频任务"
-                    placeholder="搜索任务名、活动或商品"
+                    placeholder="搜索任务、活动、SKU 或创作者"
                     value={query}
                     onChange={(e) => {
                       setPage(1);
@@ -722,10 +733,26 @@ export default function ProjectList() {
                     {label} <b className="num">{base.filter((p) => matchStage(p, key)).length}</b>
                   </button>
                 ))}
+                <div className="ar-switch" style={{marginLeft:'auto'}}>
+                  <button aria-pressed={!board} onClick={()=>pick('layout',null)}>列表</button>
+                  <button aria-pressed={board} onClick={()=>pick('layout','board')}>看板</button>
+                </div>
               </div>
 
-              <section className="table-card">
-                <table className="proj-table">
+              {board ? <div className="ar-board">
+                {['创作中','出片中','待审片','需处理','已交付'].map((label,i)=>{
+                  const items=rows.filter(p=>lane(p)===label);
+                  return <section key={label}><h3><i style={{background:['#80849a','#7a72cc','#427ab7','#c36e38','#23986f'][i]}}/>{label} <span>{items.length}</span></h3>
+                    {items.map(p=><button key={p.id} onClick={()=>open(p)}>
+                      {p.product?.coverId && <img src={fileUrl(client.id,p.product.coverId)} alt=""/>}
+                      <b>{p.name}</b>
+                      <small>{MODE_LABEL[p.mode]} · {p.versions.count} 版 · {p.creatorName || p.creator || '未分配'}</small>
+                    </button>)}
+                    {!items.length && <small>暂无任务</small>}
+                  </section>
+                })}
+              </div> : <section className="table-card">
+                <div className="gy-table-scroll" tabIndex={0}><table className="proj-table">
                   <thead>
                     <tr>
                       <th>创作任务</th>
@@ -800,7 +827,8 @@ export default function ProjectList() {
                           <span className="mode-tag">{MODE_LABEL[p.mode]}</span>
                         </td>
                         <td>
-                          <Flow p={p} />
+                          {attention(p) ? <span style={{color:'#a34933'}}>最新版本{p.versions.latestStatus === 'BLOCKED' ? '待处理' : '生成失败'}</span>
+                            : p.versions.running ? <span>出片中 · {p.versions.running} 条</span> : <Flow p={p} />}
                         </td>
                         <td>{p.creatorName ?? <span className="muted">—</span>}</td>
                         <td className="num">{p.versions?.count ?? 0}</td>
@@ -842,7 +870,7 @@ export default function ProjectList() {
                       </tr>
                     )}
                   </tbody>
-                </table>
+                </table></div>
                 <Pager
                   total={rows.length}
                   page={page}
@@ -853,7 +881,7 @@ export default function ProjectList() {
                     setPage(1);
                   }}
                 />
-              </section>
+              </section>}
             </>
           )}
         </main>
