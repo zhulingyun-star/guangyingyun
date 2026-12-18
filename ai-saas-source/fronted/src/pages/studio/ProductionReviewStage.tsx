@@ -142,6 +142,7 @@ export default function ProductionReviewStage({
   activeBatch,
   initialVideoId,
   onSelectBatch,
+  onRemix,
   onBackToFeed,
   publishingId,
   qcBusyId,
@@ -163,6 +164,7 @@ export default function ProductionReviewStage({
   activeBatch: ReviewBatchInfo;
   initialVideoId?: string;
   onSelectBatch: (batchId: string) => void;
+  onRemix?:(video:VideoItem,at:number)=>void;
   onBackToFeed?: () => void;
   publishingId: string | null;
   qcBusyId: string | null;
@@ -372,6 +374,7 @@ export default function ProductionReviewStage({
                 <span>返回创作流</span>
               </button>
             )}
+            {onRemix&&<button className="fine-remix-btn" onClick={()=>{videoRef.current?.pause();onRemix(activeVideo,playSec)}}>从这里再创作 ↗</button>}
             {batches.length > 1 && (
               <div className="ds-rev-rounds" role="tablist" aria-label="历史生成批次">
                 {batches.map((b) => (

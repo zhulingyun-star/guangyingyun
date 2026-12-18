@@ -1,3 +1,5 @@
+import {Star} from 'lucide-react';
+import {useWorkspace} from '../../components/UI';
 import Compare from './Compare';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -60,7 +62,7 @@ export interface StudioBatchGroup {
   };
 }
 
-type FeedFilter = 'all' | 'live3s' | 'session';
+type FeedFilter = 'favorites' | 'all' | 'live3s' | 'session';
 
 function isLiveEligible(v: Pick<VideoItem, 'duration'>): boolean {
   return Math.round(v.duration) === 3;
@@ -80,6 +82,7 @@ function getQcMeta(v: VideoItem): { label: string; cls: string } {
  * - 底部浮现深色磨砂操作坞（精修 / 导出 Live / 下载 / 剪映 / 入库）
  */
 function GalleryMediaTile({
+  star,
   clientId,
   video,
   checked,
@@ -95,6 +98,7 @@ function GalleryMediaTile({
   onTogglePublish,
 }: {
   clientId: string;
+  star?:{saved:boolean;toggle:()=>void};
   video: VideoItem;
   checked: boolean;
   anySelected: boolean;
@@ -143,6 +147,7 @@ function GalleryMediaTile({
     >
       <div
         className="ds-tile-stage"
+        style={star?{aspectRatio:(video.ratio||'9:16').replace(':','/')}:undefined}
         onMouseEnter={startHoverPlay}
         onMouseLeave={stopHoverPlay}
         onClick={onInspect}
@@ -167,6 +172,7 @@ function GalleryMediaTile({
           preload="metadata"
         />
         <div className="ds-tile-scrim" aria-hidden="true" />
+        {star&&<button className="fine-star" aria-pressed={star.saved} aria-label={star.saved?'取消收藏':'收藏作品'} onKeyDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();star.toggle()}}><Star size={16} fill={star.saved?'currentColor':'none'}/></button>}
 
         {/* 左上角柔和圆形多选点（静息隐藏，悬停或多选态浮现） */}
         <button
@@ -433,6 +439,16 @@ export default function StudioCanvasFeed({
   const [promptOpen, setPromptOpen] = useState(false);
   const [tasksHidden, setTasksHidden] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>(currentOnly?'session':'all');
+  const {username}=useWorkspace();
+  const favKey=JSON.stringify(['gy:simple-favs',clientId,username]);
+  const [favorites,setFavorites]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem(favKey)||'[]')}catch{return []}});
+  function star(id:string){
+    const saved=favorites.includes(id);
+    return onReuseRound?{saved,toggle:()=>{
+      const next=saved?favorites.filter(x=>x!==id):[...favorites,id];
+      setFavorites(next);try{localStorage.setItem(favKey,JSON.stringify(next))}catch{}
+    }}:undefined;
+  }
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Esc 退出多选态或收起指令浮层
@@ -485,16 +501,17 @@ export default function StudioCanvasFeed({
     return batches
       .map((b) => ({
         ...b,
-        videos: b.videos.filter((v) => (filter === 'live3s' ? isLiveEligible(v) : true)),
+        videos: b.videos.filter((v) => (filter==='favorites'?favorites.includes(v.id):filter === 'live3s' ? isLiveEligible(v) : true)),
       }))
       .filter((b) => b.videos.length > 0);
-  }, [batches, filter]);
+  }, [batches, filter,favorites]);
 
   const filteredHistory = useMemo(() => {
+    if(filter==='favorites')return dedupedHistory.filter(v=>favorites.includes(v.id));
     if (filter === 'session') return [];
     if (filter === 'live3s') return dedupedHistory.filter(isLiveEligible);
     return dedupedHistory;
-  }, [dedupedHistory, filter]);
+  }, [dedupedHistory, filter,favorites]);
 
   const visibleVideoIds = useMemo(() => {
     const ids: string[] = [];
@@ -525,6 +542,7 @@ export default function StudioCanvasFeed({
     [validSelectedIds, videoMap],
   );
 
+  useEffect(()=>{if(onReuseRound)setSelectedIds([])},[filter]);
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
@@ -598,6 +616,7 @@ export default function StudioCanvasFeed({
             <span>3s Live</span>
             <small className="num">{live3sCount}</small>
           </button>
+          {onReuseRound&&<button role="tab" aria-selected={filter==='favorites'} className={'ds-gal-tab'+(filter==='favorites'?' is-active':'')} onClick={()=>setFilter('favorites')}>收藏</button>}
           {sessionTotalCount > 0 && (
             <button
               type="button"
@@ -838,7 +857,7 @@ export default function StudioCanvasFeed({
               <div className="ds-tile-grid">
                 {batch.videos.map((v,i) => (
                   <div key={v.id} className={onReuseRound?"sx-result":"sx-plain"}>
-                  <GalleryMediaTile
+                  <GalleryMediaTile star={star(v.id)}
                     key={v.id}
                     clientId={clientId}
                     video={v}
@@ -874,7 +893,7 @@ export default function StudioCanvasFeed({
 
             <div className="ds-tile-grid">
               {filteredHistory.map((v) => (
-                <GalleryMediaTile
+                <GalleryMediaTile star={star(v.id)}
                   key={v.id}
                   clientId={clientId}
                   video={v}
@@ -908,8 +927,8 @@ export default function StudioCanvasFeed({
           </div>
         )}
 
-        {/* 极简空态画布 */}
-        {!historyPending && tasks.length === 0 && visibleVideoIds.length === 0 && (
+        {filter==='favorites'&&!visibleVideoIds.length&&<p className="fine-no">还没有收藏，点击作品上的星标即可收藏。</p>}
+        {!historyPending && filter!=="favorites" && tasks.length === 0 && visibleVideoIds.length === 0 && (
           <div className="ds-gal-empty">
             <div className="ds-gal-empty-mark" aria-hidden="true">
               {filter === 'live3s' ? <Radio size={20} /> : <Sparkles size={20} />}
@@ -957,6 +976,7 @@ export default function StudioCanvasFeed({
             </span>
             <span className="ds-float-sep" aria-hidden="true" />
             <div className="ds-float-batch-acts">
+              {onReuseRound&&validSelectedIds.length===2&&<button className="ds-fbar-btn" onClick={()=>setComparing(true)}>对照审片</button>}
               <button
                 type="button"
                 className="ds-fbar-btn is-live"

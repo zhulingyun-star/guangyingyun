@@ -16,16 +16,20 @@ export type Strategy=keyof typeof variations;
 export const directions=(s:Strategy,n:number)=>n===1?['原始创意']:variations[s].slice(0,n);
 type Props={
   client:string; name:string; photos:string[]; cover?:string; stage:string; demo:boolean;
-  instruction:string; custom:boolean; outOfSync:boolean; ratio:string; duration:number; count:number;
+  plans:{name:string;idea:string}[];styleName:string;brief:string;onPlan:(i:number,v:string)=>void;instruction:string; custom:boolean; outOfSync:boolean; ratio:string; duration:number; count:number;
   strategy:Strategy; tasks:StudioGenerationTask[]; historyCount:number;
   choose:()=>void; example:()=>void; onCover:(id:string)=>void; onCopy:()=>void;
   onEdit:(v:string)=>void; reset:()=>void; show:(s:string)=>void; cancel:(id:string)=>void;
   history:()=>void; remix:(idea:string)=>void;
 };
 export default function SimpleStage(p:Props){
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(()=>{try{return localStorage.getItem('simple-reading')==='prompt'}catch{return false}});
+  const switchRead=(v:boolean)=>{expand(v);try{localStorage.setItem('simple-reading',v?'prompt':'overview')}catch{}};
+  const [editing,setEditing]=useState(-1);
   const [selected,select]=useState<number|null>(null);
   const [copied,copy]=useState(false);
+  const [retry,setRetry]=useState<'failed'|'queue'|'cancelled'|'done'>('failed');
+  const [details,toggleDetails]=useState(false);
   const [hidden,hide]=useState(false);
   const active=p.stage==='running';
   const ready=p.stage==='after';
@@ -46,34 +50,43 @@ export default function SimpleStage(p:Props){
         </div>:
         <div className={'sx-pre'+(expanded?' expanded':'')}>
           {!expanded&&<div className="sx-display">
-            <div className="sx-photo">{p.cover?<img src={image(p.cover)} alt={p.name}/>:<Images size={40}/>}</div>
-            <div className="sx-info"><small>商品素材</small><h2>{p.name}</h2><p>{p.ratio}　·　{p.duration} 秒　·　{p.count} 条</p>
-              <div className="sx-thumbs">{p.photos.map((id,i)=><button key={id} aria-label={'主参考图 '+(i+1)} aria-pressed={p.cover===id} onClick={()=>p.onCover(id)}><img src={image(id)} alt=""/></button>)}</div>
+            <div className="sx-photo" style={{aspectRatio:p.ratio.replace(":","/")}}>{p.cover?<img src={image(p.cover)} alt={p.name}/>:<Images size={40}/>}</div>
+            <div className="sx-info"><small>商品构图 · {p.styleName}</small><h2>{p.name}</h2><p>{p.ratio}　·　{p.duration} 秒　·　{p.count} 条</p>
+              <div className="fine-brief">{p.brief || "围绕商品主图与已确认卖点自由发挥"}</div><div className="sx-thumbs">{p.photos.map((id,i)=><button key={id} aria-label={'主参考图 '+(i+1)} aria-pressed={p.cover===id} onClick={()=>p.onCover(id)}><img src={image(id)} alt=""/></button>)}</div>
             </div>
           </div>}
+          {!expanded&&<section className="fine-plans"><header><strong>本轮创意 · {p.count} 条</strong><small>{p.count>1?p.strategy:p.styleName}</small></header>
+            <div>{p.plans.map((plan,i)=><article key={i}>
+              <button onClick={()=>setEditing(editing===i?-1:i)}><b>{String.fromCharCode(65+i)}　{plan.name}</b><small>{editing===i?'完成':'编辑'}</small></button>
+              {editing===i?<textarea aria-label="方向文案" autoFocus maxLength={600} value={plan.idea} onChange={e=>p.onPlan(i,e.target.value)} />:<p onClick={()=>setEditing(i)}>{plan.idea}</p>}
+            </article>)}</div></section>}
           <div className="sx-instructions">
             <header><strong><Sparkles size={15}/> 生成指令</strong><small>{p.outOfSync?'参数已变更':p.custom?'已编辑':'实时同步'}</small>
             {p.custom&&<button onClick={p.reset}><RotateCcw size={14}/>同步</button>}
             <button onClick={()=>{p.onCopy();copy(true);setTimeout(()=>copy(false),1600)}}>{copied?<Check size={14}/>:<Copy size={14}/>}复制</button>
-            <button onClick={()=>expand(!expanded)}>{expanded?'收起':'展开编辑'}</button></header>
-            <textarea aria-label="简易生成指令" value={p.instruction} onChange={e=>p.onEdit(e.target.value)}/>
+            <button onClick={()=>switchRead(!expanded)}>{expanded?'创意概览':'完整指令 ↗'}</button></header>
+            {expanded&&<textarea aria-label="简易生成指令" value={p.instruction} onChange={e=>p.onEdit(e.target.value)}/>}{expanded&&p.count>1&&<p>{p.plans.map(v=>v.name+"："+v.idea).join(" ／ ")}</p>}
           </div>
         </div>)}
       {(active||ready)&&<div className="sx-rounds">
         {p.demo&&<>
-          <div className="sx-batch"><b>第 1 轮 · 只换前三秒</b><small>3 条 · 15s · 9:16</small>
+          <div className="sx-batch"><b>第 1 轮 · 只换前三秒</b><small>{active?(retry==='done'?'2/3':'1/3')+' 已完成':'3 条'} · 15s · 9:16</small><button onClick={()=>toggleDetails(!details)}>本轮参数</button>
             {active?<button onClick={()=>hide(!hidden)}>{hidden?'展开进度':'收起进度'}</button>:<button onClick={()=>p.show('before')}>复用参数</button>}
           </div>
+          {details&&<p>视频成片 · 竖屏 9:16 · 720p · 15 秒 · 3 条 · 只换前三秒</p>}
           {!hidden&&<div className="sx-grid">{titles.map((v,i)=><article key={v}>
-            <div className={'sx-frame style'+i+(active?' pending':'')}>
+            <div className={'sx-frame style'+i+(active && (i===1 || i===2&&retry!=='done')?' pending':'')}>
               <img src={image(p.cover)} alt=""/>
-              {active?<Progress pct={[78,46,0][i]} label={['画面合成','生成镜头','等待中'][i]}/>:<><span>00:15 · 示例封面</span><button className="sx-open" aria-label={'查看'+v} onClick={()=>select(i)}><Eye size={18}/></button></>}
+              {active&&i===1?<Progress pct={68} label="正在合成画面"/>:active&&i===2&&retry!=='done'?<div className="sx-progress">
+              <b>{retry==='failed'?'生成中断':retry==='queue'?'重新排队中':'已取消'}</b>
+              {retry==='queue'?<button onClick={()=>setRetry('cancelled')}>取消排队</button>:<button onClick={()=>{setRetry('queue');window.setTimeout(()=>setRetry(old=>old==='queue'?'done':old),4200)}}>仅重试此条</button>}
+            </div>:<><span>00:15 · 示例封面</span><button className="sx-open" aria-label={'查看'+v} onClick={()=>select(i)}><Eye size={18}/></button></>}
             </div>
             <b>{'ABC'[i]}　{v}</b>
             <p className="sx-hook">{sample[i]}</p>
             {ready&&<button onClick={()=>p.remix(sample[i])}>用这个开场再创作 →</button>}
           </article>)}</div>}
-          <div className="sx-batch"><small>{active?'示例进度固定展示，不会提交任务。':'示例仅展示封面和创意，不含视频文件。'}</small>
+          <div className="sx-batch"><small>{active?'模拟进度 · 可继续准备下一轮':'示例仅展示封面和创意，不含视频文件。'}</small>
           <button className="sx-primary" onClick={()=>{hide(false);p.show(active?'after':'before')}}>{active?'查看完成效果':'返回创作预览'}</button></div>
           {selected!==null&&<dialog className="sx-detail" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>select(null)}>
             <button aria-label="关闭" onClick={()=>select(null)}><X size={18}/></button>
@@ -84,7 +97,7 @@ export default function SimpleStage(p:Props){
           <div className="sx-batch"><b>第 {t.roundNo} 轮 · {t.productName}</b><small>{t.count} 条 · {t.duration}s · {t.ratio}</small>
             <button onClick={()=>p.cancel(t.taskId)}>取消该轮</button></div>
           <div className="sx-grid">{Array.from({length:t.count},(_,i)=><article key={i}>
-            <div className="sx-frame pending">{t.previewImage&&<img src={image(t.previewImage)} alt=""/>}
+            <div className="sx-frame pending" style={{aspectRatio:t.ratio.replace(":","/")}}>{t.previewImage&&<img src={image(t.previewImage)} alt=""/>}
               <Progress pct={Math.min(98,Math.max(0,t.progress-i*6))} label={t.stageLabel}/></div>
             <b>{t.variantNames?.[i] || '版本 '+(i+1)}</b>
           </article>)}</div>
@@ -95,5 +108,5 @@ export default function SimpleStage(p:Props){
   </section>
 }
 function Progress({pct,label}:{pct:number;label:string}){
- return <div className="sx-progress"><strong>{pct?pct+'%':'···'}</strong><span>{label}</span><progress max={100} value={pct}/></div>
+ return <div className="sx-progress"><strong>{pct?pct+'%':'···'}</strong><span>{label}</span><div className="fine-track" role="progressbar" aria-label={label} aria-valuenow={pct}><i style={{width:pct+"%"}}/></div></div>
 }
