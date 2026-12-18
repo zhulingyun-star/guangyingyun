@@ -571,14 +571,14 @@ export default function ProductionReviewStage({
               {formatTimecode(playSec)} / {formatTimecode(totalDur)}
             </span>
 
-            <button
+            {onRemix?<input className="fine-seek" type="range" aria-label="播放位置" min={0} max={totalDur} step={0.1} value={playSec} onChange={e=>seekToSeconds(Number(e.target.value))}/>: <button
               type="button"
               className="ds-mark-now-btn"
               onClick={markSegmentAtCurrentTime}
             >
               <Flag size={12} aria-hidden="true" />
               <span>标记当前片段重绘</span>
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -784,7 +784,7 @@ export default function ProductionReviewStage({
                 onClick={() => setPromptOpen((v) => !v)}
               >
                 {promptOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                <span>本次生成提示词</span>
+                <span>{onRemix?'查看本版提示词':'本次生成提示词'}</span>
               </button>
               <button
                 type="button"
@@ -801,7 +801,7 @@ export default function ProductionReviewStage({
       </div>
 
       {/* 底部全宽：交互式可标记审片时间轴（局部片段重生成） */}
-      <section className="ds-rev-timeline" aria-label="审片交互时间轴与局部重绘">
+      {!onRemix&&<section className="ds-rev-timeline" aria-label="审片交互时间轴与局部重绘">
         <div className="ds-rev-tl-head">
           <div className="ds-rev-tl-title">
             <b>审片时间轴（点击问题片段标记并局部重绘）</b>
@@ -945,7 +945,7 @@ export default function ProductionReviewStage({
             </span>
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

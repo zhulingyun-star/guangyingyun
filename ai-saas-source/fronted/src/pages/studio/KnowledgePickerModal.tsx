@@ -28,6 +28,7 @@ const CAT_LABEL: Record<string, string> = {
 };
 
 export default function KnowledgePickerModal({
+  simple,
   rules,
   memes,
   guardWords,
@@ -35,6 +36,7 @@ export default function KnowledgePickerModal({
   onClose,
   onConfirm,
 }: {
+  simple?: boolean;
   rules: Preset[];
   memes: Meme[];
   guardWords: GuardWordItem[];
@@ -97,7 +99,7 @@ export default function KnowledgePickerModal({
 
   return (
     <Dialog
-      title="挂载品牌知识库（注入提示词与防废片校验）"
+      title={simple?"品牌知识":"挂载品牌知识库（注入提示词与防废片校验）"}
       width={680}
       onClose={onClose}
       footer={
@@ -120,7 +122,7 @@ export default function KnowledgePickerModal({
         </div>
       }
     >
-      <div className="ds-kb-modal">
+      <div className={simple?"ds-kb-modal fine-kb":"ds-kb-modal"}>
         <div className="ds-kb-guard-bar">
           <label className="ds-kb-guard-toggle">
             <input

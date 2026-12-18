@@ -79,3 +79,12 @@
 .gy .sx-studio .fine-remix button[aria-pressed=true],.gy .sx-studio .fine-remix .fine-apply{color:white;background:#101126}
 .gy .sx-studio .fine-remix .fine-apply{margin-left:auto}
 .gy .sx-studio .fine-remix-btn{color:#16624e;background:#e0f8ef}
+.gy .fine-kb .ds-kb-tabs,.fine-kb .ds-kb-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:4px;background:#14162c06;border-radius:12px}
+body .fine-kb .ds-kb-tabs button.ds-kb-tab{display:inline-flex;justify-content:center;align-items:center;min-height:34px;flex:1 0 auto;white-space:nowrap;padding:6px 9px;font:500 13px/20px "Microsoft YaHei",sans-serif;background:transparent;color:#51536a;border:0;border-radius:9px;transform:none;cursor:pointer;transition:color .15s,background .15s}
+body .fine-kb .ds-kb-tabs button.ds-kb-tab:not(.is-active):hover{background:#12142d0b;color:#101126}
+body .fine-kb .ds-kb-tabs button.ds-kb-tab.is-active,body .fine-kb .ds-kb-tabs button.ds-kb-tab.is-active:hover{background:#101126;color:white;box-shadow:0 2px 5px #13142a12}
+.gy .sx-studio .fine-seek{flex:1;min-width:60px;accent-color:#23866a;cursor:pointer}
+.gy .sx-studio .ss-cta:disabled{opacity:.45;cursor:not-allowed}
+.gy .sx-studio .sx-pre.expanded .sx-instructions textarea{height:44vh}
+.gy .sx-studio .sx-head button.fine-prompt{color:#475266;background:#10122d06}
+.gy .sx-studio .sx-head button.fine-prompt:hover{color:#156450;background:#daf6eb}

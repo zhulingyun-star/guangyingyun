@@ -18,13 +18,12 @@ type Props={
   client:string; name:string; photos:string[]; cover?:string; stage:string; demo:boolean;
   plans:{name:string;idea:string}[];styleName:string;brief:string;onPlan:(i:number,v:string)=>void;instruction:string; custom:boolean; outOfSync:boolean; ratio:string; duration:number; count:number;
   strategy:Strategy; tasks:StudioGenerationTask[]; historyCount:number;
-  choose:()=>void; example:()=>void; onCover:(id:string)=>void; onCopy:()=>void;
+  variants:string; onCover:(id:string)=>void; onCopy:()=>void;
   onEdit:(v:string)=>void; reset:()=>void; show:(s:string)=>void; cancel:(id:string)=>void;
   history:()=>void; remix:(idea:string)=>void;
 };
 export default function SimpleStage(p:Props){
-  const [expanded,expand]=useState(()=>{try{return localStorage.getItem('simple-reading')==='prompt'}catch{return false}});
-  const switchRead=(v:boolean)=>{expand(v);try{localStorage.setItem('simple-reading',v?'prompt':'overview')}catch{}};
+  const [expanded,switchRead]=useState(false);
   const [editing,setEditing]=useState(-1);
   const [selected,select]=useState<number|null>(null);
   const [copied,copy]=useState(false);
@@ -39,14 +38,14 @@ export default function SimpleStage(p:Props){
   return <section className="sx" aria-label="简易创作画布">
     <header className="sx-head"><strong>{active?'正在生成':ready?'本次作品':'创作预览'}</strong>
       {p.demo&&(active||ready)&&<span className="sx-demo">状态示例</span>}
+      {!active&&!ready&&p.name&&<button className="fine-prompt" aria-expanded={expanded} onClick={()=>switchRead(!expanded)}>{expanded?'返回创意概览':p.outOfSync?'核对提示词':p.custom?'提示词已编辑':'查看提示词'}</button>}
       <button onClick={p.history}><Images size={15}/>历史作品 {p.historyCount} <ChevronRight size={14}/></button>
     </header>
     <div className="sx-scroll">
       {!active&&!ready&&(!p.name?
         <div className="sx-empty">
           <div className="sx-stack"><div/><div/><div><Film size={36} strokeWidth={1.25}/></div></div>
-          <h2>从一款商品开始</h2><p>选择商品后，在这里预览素材和生成指令。</p>
-          <div><button className="sx-primary" onClick={p.choose}>选择商品</button><button onClick={p.example}>体验示例 <ChevronRight size={14}/></button></div>
+          <h2>等待关联商品</h2><p>在左上方关联商品后，这里会展示创意方案。</p>
         </div>:
         <div className={'sx-pre'+(expanded?' expanded':'')}>
           {!expanded&&<div className="sx-display">
@@ -60,13 +59,13 @@ export default function SimpleStage(p:Props){
               <button onClick={()=>setEditing(editing===i?-1:i)}><b>{String.fromCharCode(65+i)}　{plan.name}</b><small>{editing===i?'完成':'编辑'}</small></button>
               {editing===i?<textarea aria-label="方向文案" autoFocus maxLength={600} value={plan.idea} onChange={e=>p.onPlan(i,e.target.value)} />:<p onClick={()=>setEditing(i)}>{plan.idea}</p>}
             </article>)}</div></section>}
-          <div className="sx-instructions">
-            <header><strong><Sparkles size={15}/> 生成指令</strong><small>{p.outOfSync?'参数已变更':p.custom?'已编辑':'实时同步'}</small>
+          {expanded&&<div className="sx-instructions">
+            <header><strong><Sparkles size={15}/> 本轮提示词</strong><small>{p.outOfSync?'参数已变更':p.custom?'已编辑':'实时同步'}</small>
             {p.custom&&<button onClick={p.reset}><RotateCcw size={14}/>同步</button>}
             <button onClick={()=>{p.onCopy();copy(true);setTimeout(()=>copy(false),1600)}}>{copied?<Check size={14}/>:<Copy size={14}/>}复制</button>
-            <button onClick={()=>switchRead(!expanded)}>{expanded?'创意概览':'完整指令 ↗'}</button></header>
-            {expanded&&<textarea aria-label="简易生成指令" value={p.instruction} onChange={e=>p.onEdit(e.target.value)}/>}{expanded&&p.count>1&&<p>{p.plans.map(v=>v.name+"："+v.idea).join(" ／ ")}</p>}
-          </div>
+            </header>
+            {expanded&&<textarea aria-label="简易生成指令" value={p.instruction} onChange={e=>p.onEdit(e.target.value)}/>}{p.variants&&<p style={{whiteSpace:"pre-wrap"}}>{p.variants.trim()}</p>}
+          </div>}
         </div>)}
       {(active||ready)&&<div className="sx-rounds">
         {p.demo&&<>

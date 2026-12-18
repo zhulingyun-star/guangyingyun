@@ -292,12 +292,13 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const transfer=location.state?.clientId===client.id ? location.state as {idea?:string;catalog?:PickedCatalogItem[];duration?:number;ratio?:AspectRatio} : null;
   const draftKey = JSON.stringify(['gy:creative', transfer?.idea || transfer?.catalog?.length ? location.key : '', username, client.id, mode, params.get('campaign'), params.get('product'), params.get('sku'), params.get('image'), params.get('reference')]);
   const [prompt, setPrompt] = useState(() => {
+    if(simple && preview==='empty') return '';
     if(sampleMode)return '早八通勤，一双鞋搭配三套造型。用轻快的街拍转场，突出鞋型和穿搭细节。';
     try { return sessionStorage.getItem(draftKey) ?? transfer?.idea ?? ''; } catch { return ''; }
   });
   useEffect(() => {
     try {
-      if (sampleMode) return;
+      if (sampleMode || (simple && preview==='empty')) return;
       if (prompt.trim()) sessionStorage.setItem(draftKey, prompt);
       else if(transfer?.idea) sessionStorage.setItem(draftKey,'');
       else sessionStorage.removeItem(draftKey);
@@ -522,6 +523,18 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     if(!simple||preview||!pickedCatalogItems.length)return;
     try{localStorage.setItem(lastKey,JSON.stringify(pickedCatalogItems))}catch{}
   },[simple,lastKey,preview,pickedCatalogItems]);
+
+  const previousProduct = useRef('');
+  useEffect(()=>{
+    if(!simple)return;
+    const current=pickedCatalogItems.map(x=>x.id).join(',');
+    if(previousProduct.current && previousProduct.current!==current){
+      setCustomCompiledPrompt(null);setDraft(null);setPrevPromptBeforeAi(null);
+      if(promptSource==='ai'){setPrompt('');setPromptSource('empty')}
+      if(!current && !preview){try{localStorage.removeItem(lastKey)}catch{}}
+    }
+    previousProduct.current=current;
+  },[simple,pickedCatalogItems,preview,lastKey,promptSource]);
 
   // 复刻模式自动预选首条参考视频
   useEffect(() => {
@@ -1490,7 +1503,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const primaryCtaLabel = busyPreview
     ? '正在编排脚本与分镜…'
     : pickedCatalogItems.length === 0
-      ? '选择商品开始创作'
+      ? simple ? '生成视频' : '选择商品开始创作'
       : simple && canvasView==='draft' && draft && reviewPromptFirst ? '确认分镜，生成 '+count+' 条视频' : reviewPromptFirst
         ? spec.allowKeyframes && includeKeyframes
           ? '生成脚本与出镜图（0 积分）'
@@ -1982,7 +1995,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
               <button
                 type="button"
                 className={`ss-cta${liveMode ? ' is-live-cta' : ''}`}
-                disabled={busyPreview}
+                disabled={busyPreview || (simple && !pickedCatalogItems.length)}
                 onClick={handlePrimaryAction}
               >
                 {liveMode ? <Radio size={15} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
@@ -2209,7 +2222,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
               stage={stage} demo={demo} instruction={customCompiledPrompt??autoCompiledPrompt} plans={plans} styleName={shootStyleLabel} brief={prompt} onPlan={(i,v)=>setNotes(old=>({...old,[variantKey+i]:v}))} custom={customCompiledPrompt!==null}
               outOfSync={promptOutOfSync} ratio={ratio} duration={duration} count={count} strategy={strategy}
               tasks={activeSimple} historyCount={visibleHistoryVideos.length}
-              choose={()=>setSkuModalOpen(true)} example={()=>products[0]?setPickedCatalogItems([toSpuPickedItem(products[0])]):setSkuModalOpen(true)}
+              variants={variantText}
               onCover={selectPhoto} onCopy={()=>void copyPromptText(effectiveCompiledPrompt)}
               onEdit={next=>{if(customCompiledPrompt===null)setCustomPromptBaseSnapshot(autoCompiledPrompt);setCustomCompiledPrompt(next)}}
               reset={()=>{setCustomCompiledPrompt(null);setCustomPromptBaseSnapshot(null)}}
@@ -2764,7 +2777,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
       {/* 知识库选择弹窗 */}
       {kbModalOpen && (
-        <KnowledgePickerModal
+        <KnowledgePickerModal simple={simple}
           rules={rules}
           memes={memeList}
           guardWords={guardList}
