@@ -1,5 +1,6 @@
 import {ChoiceMenu} from './ChoiceMenu';
-import SimpleStage, {variations,directions,type Strategy} from './SimpleStage';
+import {makePlan} from './PlanBoard';
+import SimpleStage, {directions,type Strategy} from './SimpleStage';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -232,7 +233,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const [history,setHistory]=useState(false);
   const [demo,setDemo]=useState(sampleMode);
   const [stage,setStage]=useState<string>((params.has('focusBatch')||preview==='gallery')?'results':sampleMode?preview!:'before');
-  const [strategy,setStrategy]=useState<Strategy>(sampleMode?'只换前三秒':'AI 自动探索');
+  const [strategy,setStrategy]=useState<Strategy>(simple?'只换前三秒':'AI 自动探索');
   const lastKey=JSON.stringify(['gy:simple-last',client.id,username]);
   const { products, isPending: productsPending } = useLibrary();
   const { refs } = useReferenceLibrary();
@@ -315,7 +316,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
   const prevDurationBeforeLiveRef = useRef<number>(spec.defaultDuration);
   const [ratio, setRatio] = useState<AspectRatio>('9:16');
   const [resolution, setResolution] = useState<(typeof RESOLUTIONS)[number]>('720p');
-  const [count, setCount] = useState<(typeof COUNTS)[number]>(sampleMode?3:1);
+  const [count, setCount] = useState<(typeof COUNTS)[number]>(sampleMode&&params.get('count')!=='1'?3:1);
   const liveMode = Math.round(duration) === 3;
 
   // 千川带货导演与资产库配置（全部默认 AI 自动，保证简易上手）
@@ -842,13 +843,12 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
     ],
   );
   const [notes,setNotes]=useState<Record<string,string>>({});
-  const variantKey=[pickedProduct?.anchorId,pickedCatalogItems[0]?.skuCode,strategy].join(':');
-  const plans=directions(strategy,count).map((name,i)=>{
-    const hooks=['用一个日常难题开场，最后给出搭配方案','快速切换场景，突出同一件商品','先展示完整效果，再切到商品细节','从意外的使用场景引出商品','从材质特写拉远到使用全景'];
-    const idea=count===1||strategy==='相同要求多次生成'?prompt||'从商品细节切到日常使用场景':strategy==='只换前三秒'?hooks[i]:name+' · '+(prompt||'从使用需求切入，展示商品细节');
-    return {name,idea:notes[variantKey+i]??idea};
-  });
-  const variantText=simple&&(count>1||notes[variantKey+0])?'\n\n'+strategy+'\n'+plans.map((v,i)=>String.fromCharCode(65+i)+' · '+v.name+'：'+v.idea).join('\n'):'';
+  const variantKey=JSON.stringify(pickedCatalogItems.map(item=>item.id));
+  const fields=Object.fromEntries(Object.entries(notes).filter(([key])=>key.startsWith(variantKey)).map(([k,v])=>[k.slice(variantKey.length),v]));
+  const points=productKnowledgeLines.filter(t=>/^(规格卖点|核心卖点)/.test(t)).flatMap(t=>t.split('：').slice(1).join('：').split('、'));
+  const plan=makePlan(prompt,points,selectedSceneAsset?.name??'',fields,strategy,count,duration);
+  const variantText=simple?'\n\n'+plan.text:'';
+  const [more,setMore]=useState(params.get('panel')==='campaign');
   const effectiveCompiledPrompt = (customCompiledPrompt ?? autoCompiledPrompt)+variantText;
   const activeSimple=tasks.filter(t=>t.mode==='ONE_CLICK' && t.status==='running');
   const simpleBatches=batches.filter(b=>b.mode==='ONE_CLICK');
@@ -902,7 +902,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
     return {
       mode,
-      ...(simple?{previewImage:mainPhoto,variantNames:directions(strategy,count),variationStrategy:strategy,referenceImageId:mainPhoto}:{}),
+      ...(simple?{previewImage:mainPhoto,variantNames:plan.rows.length?plan.rows.map(r=>r.name):directions(strategy,count),variationStrategy:strategy,referenceImageId:mainPhoto}:{}),
       campaignId: campaignId || null,
       productAnchorId: pickedProduct?.anchorId ?? pickedCatalogItems[0]?.anchorId,
       productAnchorIds: Array.from(new Set(pickedCatalogItems.map((x) => x.anchorId))),
@@ -915,7 +915,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
         skuCode: x.skuCode,
         specLabel: x.specLabel,
       })),
-      prompt: mergedPrompt,
+      prompt: simple ? mergedPrompt+"\n"+plan.text : mergedPrompt,
       promptSource,
       productKnowledge: productKnowledgeLines.join('；'),
       customCompiledPrompt: effectiveCompiledPrompt.trim() || undefined,
@@ -1126,6 +1126,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
       setSkuModalOpen(true);
       return;
     }
+
     if (simple && canvasView==='draft' && draft && reviewPromptFirst) {
       handleGenerateVideos(true);
       return;
@@ -1738,7 +1739,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
               </div>
 
               {/* 极简创作形态双切（视频生成 | 3s Live 实况图，呼应光影云暖琥珀极光） */}
-              {simple?<div className="fine-mode"><b>输出形式</b><ChoiceMenu name="输出形式" value={liveMode?'live':'film'} change={v=>toggleLiveMode(v==='live')} options={[{id:'film',title:'视频成片',note:'按所选时长生成'},{id:'live',title:'Live 实况图',note:'3 秒动态画面'}]}/></div>:<div className="ds-mode-pill-row" role="radiogroup" aria-label="创作形态切换">
+              {simple?null:<div className="ds-mode-pill-row" role="radiogroup" aria-label="创作形态切换">
                 <button
                   type="button"
                   role="radio"
@@ -1771,7 +1772,6 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                   <ChoiceMenu name="视频时长" value={String(duration)} change={v=>handleDurationChange(+v)} options={[...new Set([duration,5,10,15,20,30,45])].sort((a,b)=>a-b).map(n=>({id:String(n),title:n+" 秒",disabled:n>currentModel.maxSec,note:n>currentModel.maxSec?"当前模型暂不支持":({5:"动态特写",10:"单卖点展示",15:"日常种草",20:"场景展示",30:"完整测评",45:"剧情讲解"} as Record<number,string>)[n]}))}/>
                   <ChoiceMenu name="生成数量" value={String(count)} change={v=>setCount(+v as typeof count)} options={COUNTS.map(n=>({id:String(n),title:n+" 条"}))}/>
                 </div>
-                {count>1&&<label>变化方式<ChoiceMenu name="变化方式" value={strategy} change={v=>setStrategy(v as Strategy)} options={Object.entries(variations).map(([id,v])=>({id,title:id,note:v.slice(0,count).join(" · ")}))}/></label>}
               </div>}
               {/* 模式专属必配字段（仅在复刻 / 导演 / 短剧模式出现，简易出片零干扰） */}
               {mode === 'REMAKE' && (
@@ -1880,6 +1880,8 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
 
               {/* 底部单表面细分割线上下文与参数坞（归属活动 + 品牌知识 + 高级设置唯一入口，零参数复读） */}
               <div className="ds-dock-list">
+                {simple&&<button className="ds-dock-item dp-more" aria-expanded={more} onClick={()=>setMore(!more)}><b>活动与品牌</b><span>{selectedCampaign?.name||'未绑定活动'} · {selectedRuleNames.length} 条规则</span><ChevronRight size={14}/></button>}
+                {(!simple||more)&&<>
                 <div className="ds-dock-item ds-dock-select-row">
                   <label className="ds-dock-left" htmlFor="ds-campaign">
                     <FolderKanban size={14} aria-hidden="true" />
@@ -1936,6 +1938,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                   </span>
                 </button>
 
+                </>}
                 <button
                   type="button"
                   className={`ds-dock-item${advancedCustomCount > 0 ? ' is-custom' : ''}`}
@@ -2219,7 +2222,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
           ) : (
             simple&&stage!=='results'?<SimpleStage
               client={client.id} name={pickedCatalogItems[0]?.productName||''} cover={mainPhoto} photos={photoIds}
-              stage={stage} demo={demo} instruction={customCompiledPrompt??autoCompiledPrompt} plans={plans} styleName={shootStyleLabel} brief={prompt} onPlan={(i,v)=>setNotes(old=>({...old,[variantKey+i]:v}))} custom={customCompiledPrompt!==null}
+              stage={stage} demo={demo} instruction={customCompiledPrompt??autoCompiledPrompt} plan={plan} styleName={shootStyleLabel} onStrategy={setStrategy} onPlan={(k,v)=>setNotes(old=>({...old,[variantKey+k]:v}))} custom={customCompiledPrompt!==null}
               outOfSync={promptOutOfSync} ratio={ratio} duration={duration} count={count} strategy={strategy}
               tasks={activeSimple} historyCount={visibleHistoryVideos.length}
               variants={variantText}
@@ -2346,6 +2349,7 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
             </header>
 
             <div className="ds-adv-drawer-body">
+              {simple&&<div className="fine-mode"><b>输出形式</b><ChoiceMenu name="输出形式" value={liveMode?'live':'film'} change={v=>toggleLiveMode(v==='live')} options={[{id:'film',title:'视频成片',note:'按所选时长生成'},{id:'live',title:'Live 实况图',note:'3 秒动态画面'}]}/></div>}
               <section className="ar-preset-panel">
                 <div><input aria-label="预设名称" maxLength={30} placeholder="保存当前参数，例如千川口播" value={presetName} onChange={e=>setPresetName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)savePreset()}}/>
                 <button disabled={!presetName.trim()} onClick={savePreset}>{presets.some(p=>p.name===presetName.trim())?'更新同名':'保存预设'}</button></div>
@@ -2381,7 +2385,6 @@ export default function DirectStudio({ mode }: { mode: StudioMode }) {
                   </div>
                 </div>
 
-                {simple&&count>1&&<div className="sx-options"><label>批量变化<ChoiceMenu name="变化方式" value={strategy} change={v=>setStrategy(v as Strategy)} options={Object.entries(variations).map(([id,v])=>({id,title:id,note:v.slice(0,count).join(" · ")}))}/></label></div>}
                 {/* 全画幅比例 */}
                 <div className="ss-field">
                   <div className="ss-label-row">

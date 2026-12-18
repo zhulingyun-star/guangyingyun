@@ -1,3 +1,4 @@
+import PlanBoard,{type PlanData} from './PlanBoard';
 import {useState} from 'react';
 import {Check, ChevronRight, Copy, Film, Images, Eye, RotateCcw, Sparkles, X} from 'lucide-react';
 import {fileUrl} from '../../api';
@@ -16,7 +17,7 @@ export type Strategy=keyof typeof variations;
 export const directions=(s:Strategy,n:number)=>n===1?['原始创意']:variations[s].slice(0,n);
 type Props={
   client:string; name:string; photos:string[]; cover?:string; stage:string; demo:boolean;
-  plans:{name:string;idea:string}[];styleName:string;brief:string;onPlan:(i:number,v:string)=>void;instruction:string; custom:boolean; outOfSync:boolean; ratio:string; duration:number; count:number;
+  plan:PlanData;styleName:string;onStrategy:(s:Strategy)=>void;onPlan:(k:string,v:string)=>void;instruction:string; custom:boolean; outOfSync:boolean; ratio:string; duration:number; count:number;
   strategy:Strategy; tasks:StudioGenerationTask[]; historyCount:number;
   variants:string; onCover:(id:string)=>void; onCopy:()=>void;
   onEdit:(v:string)=>void; reset:()=>void; show:(s:string)=>void; cancel:(id:string)=>void;
@@ -24,7 +25,7 @@ type Props={
 };
 export default function SimpleStage(p:Props){
   const [expanded,switchRead]=useState(false);
-  const [editing,setEditing]=useState(-1);
+
   const [selected,select]=useState<number|null>(null);
   const [copied,copy]=useState(false);
   const [retry,setRetry]=useState<'failed'|'queue'|'cancelled'|'done'>('failed');
@@ -36,9 +37,9 @@ export default function SimpleStage(p:Props){
   const sample=['早八只剩五分钟，今天穿哪双？','三套造型切换，脚下这双鞋始终不变。','开场直给全身穿搭，再推近鞋面细节。'];
   const titles=variations['只换前三秒'].slice(0,3);
   return <section className="sx" aria-label="简易创作画布">
-    <header className="sx-head"><strong>{active?'正在生成':ready?'本次作品':'创作预览'}</strong>
+    <header className="sx-head"><strong>{active?'正在生成':ready?'本次作品':'AI 创作方案'}</strong>
       {p.demo&&(active||ready)&&<span className="sx-demo">状态示例</span>}
-      {!active&&!ready&&p.name&&<button className="fine-prompt" aria-expanded={expanded} onClick={()=>switchRead(!expanded)}>{expanded?'返回创意概览':p.outOfSync?'核对提示词':p.custom?'提示词已编辑':'查看提示词'}</button>}
+      {!active&&!ready&&p.name&&<button className="fine-prompt" aria-expanded={expanded} onClick={()=>switchRead(!expanded)}>{expanded?'返回创意概览':p.outOfSync?'核对提示词':p.custom?'提示词已编辑':'提示词'}</button>}
       <button onClick={p.history}><Images size={15}/>历史作品 {p.historyCount} <ChevronRight size={14}/></button>
     </header>
     <div className="sx-scroll">
@@ -48,17 +49,13 @@ export default function SimpleStage(p:Props){
           <h2>等待关联商品</h2><p>在左上方关联商品后，这里会展示创意方案。</p>
         </div>:
         <div className={'sx-pre'+(expanded?' expanded':'')}>
-          {!expanded&&<div className="sx-display">
+          {!expanded&&<div className="sx-display dp-display">
             <div className="sx-photo" style={{aspectRatio:p.ratio.replace(":","/")}}>{p.cover?<img src={image(p.cover)} alt={p.name}/>:<Images size={40}/>}</div>
-            <div className="sx-info"><small>商品构图 · {p.styleName}</small><h2>{p.name}</h2><p>{p.ratio}　·　{p.duration} 秒　·　{p.count} 条</p>
-              <div className="fine-brief">{p.brief || "围绕商品主图与已确认卖点自由发挥"}</div><div className="sx-thumbs">{p.photos.map((id,i)=><button key={id} aria-label={'主参考图 '+(i+1)} aria-pressed={p.cover===id} onClick={()=>p.onCover(id)}><img src={image(id)} alt=""/></button>)}</div>
+            <div className="sx-info"><small>{p.styleName}</small><h2>{p.name}</h2><p>{p.ratio}　·　{p.duration} 秒　·　{p.count} 条</p>
+              <div className="sx-thumbs">{p.photos.map((id,i)=><button key={id} aria-label={'主参考图 '+(i+1)} aria-pressed={p.cover===id} onClick={()=>p.onCover(id)}><img src={image(id)} alt=""/></button>)}</div>
             </div>
           </div>}
-          {!expanded&&<section className="fine-plans"><header><strong>本轮创意 · {p.count} 条</strong><small>{p.count>1?p.strategy:p.styleName}</small></header>
-            <div>{p.plans.map((plan,i)=><article key={i}>
-              <button onClick={()=>setEditing(editing===i?-1:i)}><b>{String.fromCharCode(65+i)}　{plan.name}</b><small>{editing===i?'完成':'编辑'}</small></button>
-              {editing===i?<textarea aria-label="方向文案" autoFocus maxLength={600} value={plan.idea} onChange={e=>p.onPlan(i,e.target.value)} />:<p onClick={()=>setEditing(i)}>{plan.idea}</p>}
-            </article>)}</div></section>}
+          {!expanded&&<PlanBoard key={p.name+p.count} plan={p.plan} count={p.count} duration={p.duration} change={p.onStrategy} write={p.onPlan}/>}
           {expanded&&<div className="sx-instructions">
             <header><strong><Sparkles size={15}/> 本轮提示词</strong><small>{p.outOfSync?'参数已变更':p.custom?'已编辑':'实时同步'}</small>
             {p.custom&&<button onClick={p.reset}><RotateCcw size={14}/>同步</button>}
